@@ -387,6 +387,22 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    fun testAccountRoute() {
+        if (poolBusy) return
+        val settings = currentId?.let { proxies[it] }
+        if (settings == null) {
+            poolMessage = "Buka akun dulu, lalu tes jalurnya di sini."
+            return
+        }
+        poolBusy = true
+        poolMessage = "Mengetes jalur akun ke auth.muse.ai..."
+        io.execute {
+            val result = runCatching { ProxyTools.testAccountRoute(settings) }
+                .getOrDefault("Jalur akun gagal dites.")
+            runOnUiThread { poolBusy = false; poolMessage = result }
+        }
+    }
+
     fun deleteAllPool() {
         pool = emptyList()
         store.savePool(pool)
