@@ -193,10 +193,67 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    fun addAccount(name: String) {
+    fun addAccount(name: String) = addAccount(name, null)
+
+    /** Buat akun baru, sekalian pasang proxy pilihan pengguna (null = tanpa proxy). */
+    fun addAccount(name: String, proxy: ProxySettings?) {
         val account = store.newAccount(name.trim().take(30))
         update(accounts + account)
+        if (proxy != null && proxy.host.isNotBlank()) {
+            proxies = proxies + (account.id to proxy)
+            store.saveProxies(proxies)
+        }
         open(account.id)
+    }
+
+    /** Proxy tercepat hasil tes di kolam; belum ada yang hidup -> entri pertama. */
+    fun fastestPoolEntry(): ProxyPoolEntry? =
+        pool.filter { (it.speedMs ?: -1L) >= 0 }.minByOrNull { it.speedMs ?: Long.MAX_VALUE }
+            ?: pool.firstOrNull()
+
+    /** Pasang/ganti proxy satu akun dari entri kolam, langsung nyala. */
+    fun assignPoolProxy(id: String, entry: ProxyPoolEntry) = setAccountProxy(id, entry.toSettings())
+
+    /** Lepas proxy dari akun (status kembali tanpa proxy). */
+    fun removeAccountProxy(id: String) = setAccountProxy(id, ProxySettings())
+
+    /** Nyalakan/matikan proxy akun yang sudah terpasang. */
+    fun setProxyEnabled(id: String, enabled: Boolean) {
+        val current = proxyOf(id)
+        if (current.host.isBlank()) {
+            if (enabled) toast("Akun ini belum punya proxy. Pilih dari kolam atau impor tempel dulu.")
+            return
+        }
+        setAccountProxy(id, current.copy(enabled = enabled))
+    }
+
+    fun setAccountProxy(id: String, settings: ProxySettings) {
+        proxies = proxies + (id to settings)
+        store.saveProxies(proxies)
+        if (currentId == id) applyAccountProxy(reloadIfChanged = true)
+        toast(
+            when {
+                settings.host.isBlank() -> "Proxy dilepas dari akun"
+                settings.enabled -> "Proxy nyala: ${settings.host}:${settings.port}"
+                else -> "Proxy mati"
+            },
+        )
+    }
+
+    /**
+     * Impor tempel langsung untuk satu akun: baris pertama yang valid
+     * dipasang ke akun (nyala), semua baris valid ikut masuk kolam.
+     */
+    fun importProxyForAccount(id: String, text: String): Boolean {
+        val entries = parseProxyPool(text)
+        if (entries.isEmpty()) {
+            toast("Tidak ada baris proxy yang valid.")
+            return false
+        }
+        pool = (pool + entries).distinctBy { "${it.host}:${it.port}:${it.username}" }
+        store.savePool(pool)
+        assignPoolProxy(id, entries.first())
+        return true
     }
 
     fun renameAccount(id: String, name: String) =
@@ -236,9 +293,7 @@ class MainActivity : FragmentActivity() {
             current.enabled -> current.copy(enabled = false)
             current.host.isNotBlank() && current.port in 1..65535 -> current.copy(enabled = true)
             else -> {
-                val fastest = pool.filter { (it.speedMs ?: -1L) >= 0 }
-                    .minByOrNull { it.speedMs ?: Long.MAX_VALUE }
-                    ?: pool.firstOrNull()
+                val fastest = fastestPoolEntry()
                 if (fastest == null) {
                     toast("Kolam proxy masih kosong. Isi dulu di Kolam Proxy.")
                     return
@@ -335,7 +390,14 @@ class MainActivity : FragmentActivity() {
     fun deleteAllPool() {
         pool = emptyList()
         store.savePool(pool)
-        poolMessage = "Semua proxy kolam dihapus."
+        // Proxy yang sudah nempel di akun ikut dihapus dan dimatikan,
+        // supaya yang sudah dihapus dari kolam tidak tetap dipakai akun.
+        if (proxies.isNotEmpty()) {
+            proxies = proxies.mapValues { ProxySettings() }
+            store.saveProxies(proxies)
+            applyAccountProxy(reloadIfChanged = true)
+        }
+        poolMessage = "Semua proxy kolam dihapus, proxy akun ikut dimatikan."
     }
 
     private fun requestAppPermissions() {
