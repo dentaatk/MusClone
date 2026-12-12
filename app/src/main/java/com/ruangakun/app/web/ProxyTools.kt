@@ -149,6 +149,43 @@ object ProxyTools {
         } finally { executor.shutdownNow() }
     }
 
+    /**
+     * Diagnostik jalur akun: CONNECT auth.muse.ai:443 lewat proxy akun,
+     * kembalikan pesan berisi kode respons upstream (tanpa kredensial).
+     */
+    fun testAccountRoute(settings: ProxySettings): String {
+        if (!settings.enabled || settings.host.isBlank() || settings.port !in 1..65535) {
+            return "Akun aktif belum memakai proxy."
+        }
+        val start = System.nanoTime()
+        return try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(settings.host, settings.port), 10_000)
+                socket.soTimeout = 10_000
+                val auth = if (settings.username.isNotEmpty()) {
+                    val raw = "${settings.username}:${settings.password}".toByteArray(Charsets.UTF_8)
+                    "\r\nProxy-Authorization: Basic " + Base64.encodeToString(raw, Base64.NO_WRAP)
+                } else ""
+                val request = "CONNECT auth.muse.ai:443 HTTP/1.1\r\n" +
+                    "Host: auth.muse.ai:443$auth\r\n\r\n"
+                socket.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+                socket.getOutputStream().flush()
+                val status = readLineRaw(socket) ?: return "Jalur akun: proxy tidak menjawab."
+                var header = readLineRaw(socket)
+                while (!header.isNullOrEmpty()) header = readLineRaw(socket)
+                val ms = (System.nanoTime() - start) / 1_000_000
+                val code = status.split(' ').getOrNull(1) ?: "?"
+                when (code) {
+                    "200" -> "Jalur akun OK: proxy menjawab 200 ke auth.muse.ai (${ms} ms)."
+                    "407" -> "Jalur akun ditolak: proxy menjawab 407 (login proxy/sesi ditolak). Generate ulang proxy-nya, ttl panjang."
+                    else -> "Jalur akun gagal: proxy menjawab $code ke auth.muse.ai."
+                }
+            }
+        } catch (e: Exception) {
+            "Jalur akun gagal: ${e.javaClass.simpleName} saat menyambung proxy."
+        }
+    }
+
     private data class TestResult(val ms: Long, val exitIp: String = "", val exitCity: String = "")
 
     /**

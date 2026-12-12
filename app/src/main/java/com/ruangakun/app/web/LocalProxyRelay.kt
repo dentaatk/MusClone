@@ -80,25 +80,33 @@ object LocalProxyRelay {
                 return
             }
 
-            val remote = Socket()
+            var remote = Socket()
             try {
-                remote.tcpNoDelay = true
-                remote.connect(InetSocketAddress(up.host, up.port), CONNECT_TIMEOUT_MS)
                 val auth = authHeader(up)
                 if (method == "CONNECT") {
-                    val request = "CONNECT $target HTTP/1.1\r\n" +
-                        "Host: $target$auth\r\n" +
-                        "Proxy-Connection: keep-alive\r\n\r\n"
-                    remote.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
-                    remote.getOutputStream().flush()
-                    val status = readHeader(remote.getInputStream())
-                        ?.lineSequence()?.firstOrNull().orEmpty()
+                    // Tiru persis tes kolam yang terbukti jalan di
+                    // WaroengProxy: tanpa Proxy-Connection, baca jawaban
+                    // per baris (gateway residential kadang menjawab
+                    // tanpa CRLF penutup rapi), timeout baca jelas.
+                    var status = connectUpstream(remote, up, target, auth)
+                    if (status.contains(" 407")) {
+                        // Tantangan auth: coba sekali lagi koneksi baru
+                        // dengan auth yang sama (sesi sticky kadang baru
+                        // aktif setelah CONNECT pertama).
+                        runCatching { remote.close() }
+                        remote = Socket()
+                        status = connectUpstream(remote, up, target, auth)
+                    }
                     if (!status.contains(" 200")) {
                         respond(local, "502 Bad Gateway")
                         return
                     }
+                    remote.soTimeout = 0
                     respond(local, "200 Connection Established")
                 } else {
+                    remote.tcpNoDelay = true
+                    remote.connect(InetSocketAddress(up.host, up.port), CONNECT_TIMEOUT_MS)
+                    remote.soTimeout = CONNECT_TIMEOUT_MS
                     // Request HTTP biasa: teruskan apa adanya ke upstream
                     // (target sudah bentuk absolut dari WebView), sisipkan
                     // auth proxy, buang Proxy-Authorization bawaan klien.
@@ -112,11 +120,40 @@ object LocalProxyRelay {
                     remote.getOutputStream().write(forwarded.toByteArray(Charsets.US_ASCII))
                     remote.getOutputStream().flush()
                 }
+                remote.soTimeout = 0
                 pipeBothWays(local, remote)
             } finally {
                 runCatching { remote.close() }
             }
         }
+    }
+
+    /** CONNECT ke upstream persis format tes kolam; kembalikan baris status. */
+    private fun connectUpstream(remote: Socket, up: ProxySettings, target: String, auth: String): String {
+        remote.tcpNoDelay = true
+        remote.connect(InetSocketAddress(up.host, up.port), CONNECT_TIMEOUT_MS)
+        remote.soTimeout = CONNECT_TIMEOUT_MS
+        val request = "CONNECT $target HTTP/1.1\r\n" +
+            "Host: $target$auth\r\n\r\n"
+        remote.getOutputStream().write(request.toByteArray(Charsets.US_ASCII))
+        remote.getOutputStream().flush()
+        val status = readLineRaw(remote) ?: return ""
+        var header = readLineRaw(remote)
+        while (!header.isNullOrEmpty()) header = readLineRaw(remote)
+        return status
+    }
+
+    private fun readLineRaw(socket: Socket): String? {
+        val input = socket.getInputStream()
+        val bytes = mutableListOf<Byte>()
+        while (true) {
+            val b = input.read()
+            if (b < 0) return if (bytes.isEmpty()) null else String(bytes.toByteArray(), Charsets.US_ASCII)
+            if (b == '\n'.code) break
+            if (b != '\r'.code) bytes.add(b.toByte())
+            if (bytes.size > 8192) break
+        }
+        return String(bytes.toByteArray(), Charsets.US_ASCII)
     }
 
     private fun authHeader(up: ProxySettings): String =
