@@ -114,7 +114,7 @@ private fun HomeScreen(app: MainActivity) {
             LargeTopAppBar(
                 title = { Text("MusClone") },
                 actions = {
-                    IconButton({ app.setShowPool(true) }) {
+                    IconButton({ app.togglePoolScreen(true) }) {
                         Icon(painterResource(R.drawable.ic_globe), "Kolam Proxy")
                     }
                     IconToggleButton(checked = app.lockEnabled, onCheckedChange = { app.toggleLock() }) {
@@ -282,13 +282,13 @@ private fun PoolScreen(app: MainActivity) {
     var usOnly by rememberSaveable { mutableStateOf(true) }
     var confirmingDelete by remember { mutableStateOf(false) }
 
-    BackHandler { app.setShowPool(false) }
+    BackHandler { app.togglePoolScreen(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton({ app.setShowPool(false) }) {
+                    IconButton({ app.togglePoolScreen(false) }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
                     }
                 },

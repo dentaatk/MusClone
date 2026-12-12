@@ -252,7 +252,7 @@ class MainActivity : FragmentActivity() {
         toast(if (next.enabled) "Proxy nyala: ${next.host}:${next.port}" else "Proxy mati")
     }
 
-    fun setShowPool(show: Boolean) {
+    fun togglePoolScreen(show: Boolean) {
         showPool = show
         if (show) poolMessage = null
     }
