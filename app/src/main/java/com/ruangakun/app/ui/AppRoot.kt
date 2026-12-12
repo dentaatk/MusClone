@@ -703,6 +703,13 @@ private fun PoolScreen(app: MainActivity) {
                 }
             }
             item {
+                OutlinedButton(
+                    app::testAccountRoute,
+                    Modifier.fillMaxWidth(),
+                    enabled = !app.poolBusy,
+                ) { Text("Tes jalur akun") }
+            }
+            item {
                 Text(
                     "Isi kolam: ${app.pool.size} proxy",
                     style = MaterialTheme.typography.titleMedium,
