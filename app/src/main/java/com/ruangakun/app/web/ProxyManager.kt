@@ -12,8 +12,12 @@ import java.util.concurrent.Executors
  * Proxy mengikuti akun yang sedang aktif. ProxyController berlaku per
  * proses (satu proxy untuk semua WebView), jadi setiap kali pengguna
  * berpindah akun, proxy akun tujuan yang diterapkan di sini. [active]
- * selalu berisi pengaturan akun aktif terakhir yang diterapkan, termasuk
- * untuk menjawab tantangan auth proxy.
+ * selalu berisi pengaturan akun aktif terakhir yang diterapkan.
+ *
+ * WebView TIDAK diarahkan langsung ke proxy upstream: WebView sebagian
+ * HP tidak menjawab auth proxy CONNECT (ERR_TUNNEL_CONNECTION_FAILED
+ * terus). WebView diarahkan ke relay lokal 127.0.0.1 tanpa auth, dan
+ * [LocalProxyRelay] yang meneruskan ke upstream dengan kredensial akun.
  *
  * Kredensial proxy tidak pernah ditulis di kode; pengguna mengisinya
  * sendiri di dialog pengaturan dan tersimpan di SharedPreferences privat.
@@ -38,12 +42,12 @@ object ProxyManager {
         }
 
     /**
-     * Rule ProxyConfig HANYA host:port. Format user:pass@host TIDAK
-     * didukung addProxyRule — ia melempar IllegalArgumentException dan
-     * aplikasi crash saat akun berproxy dibuka (kejadian 2026-12-13).
-     * Auth proxy dijawab onReceivedHttpAuthRequest di SessionManager.
+     * Rule ProxyConfig HANYA host:port relay lokal. Format
+     * user:pass@host TIDAK didukung addProxyRule — ia melempar
+     * IllegalArgumentException dan aplikasi crash saat akun berproxy
+     * dibuka (kejadian 2026-12-13). Auth upstream diurus relay.
      */
-    private fun proxyRule(settings: ProxySettings): String = route(settings)
+    private fun proxyRule(relayPort: Int): String = "127.0.0.1:$relayPort"
 
     /**
      * Identitas jalur termasuk kredensial. Provider seperti WaroengProxy
@@ -75,15 +79,26 @@ object ProxyManager {
         runCatching {
             val controller = ProxyController.getInstance()
             val effective = route(settings)
-            if (effective.isNotEmpty()) {
+            // Upstream relay selalu mengikuti akun aktif, termasuk saat
+            // proxy dimatikan (null) supaya koneksi baru tidak bocor ke
+            // proxy akun sebelumnya.
+            LocalProxyRelay.upstream = if (effective.isNotEmpty()) settings else null
+            val relayPort = if (effective.isNotEmpty()) LocalProxyRelay.ensureStarted() else 0
+            if (effective.isNotEmpty() && relayPort > 0) {
                 val config = ProxyConfig.Builder()
-                    .addProxyRule(proxyRule(settings))
+                    .addProxyRule(proxyRule(relayPort))
                     .build()
                 controller.setProxyOverride(config, executor, onMain)
             } else {
+                // Proxy mati, atau relay gagal dibuka: jalur langsung.
+                if (effective.isNotEmpty()) {
+                    LocalProxyRelay.upstream = null
+                    active = settings.copy(enabled = false)
+                }
                 controller.clearProxyOverride(executor, onMain)
             }
         }.onFailure {
+            LocalProxyRelay.upstream = null
             active = settings.copy(enabled = false)
             runCatching {
                 ProxyController.getInstance().clearProxyOverride(executor, onMain)

@@ -153,14 +153,11 @@ class SessionManager(
                 host: String,
                 realm: String,
             ) {
-                // Auth proxy pada CONNECT dilaporkan dengan host tujuan,
-                // bukan host proxy; jawab dengan kredensial proxy akun aktif.
-                val proxy = ProxyManager.active
-                if (proxy.enabled && proxy.username.isNotBlank()) {
-                    handler.proceed(proxy.username, proxy.password)
-                } else {
-                    handler.cancel()
-                }
+                // Auth proxy diurus relay lokal (LocalProxyRelay), jadi
+                // tantangan auth yang sampai ke sini adalah auth situs
+                // tujuan. Jangan pernah menjawabnya dengan kredensial
+                // proxy — itu membocorkan password proxy ke situs.
+                handler.cancel()
             }
 
             override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
