@@ -15,8 +15,8 @@ android {
         applicationId = "muse.kagebunshin"
         minSdk = 29
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.4"
+        versionCode = 29
+        versionName = "1.5"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 
@@ -58,6 +58,5 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.webkit:webkit:1.12.1")
-    implementation("com.wireguard.android:tunnel:1.0.20230706")
 }
 

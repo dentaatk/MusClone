@@ -64,6 +64,21 @@ private fun scheme(primary:Long,bg:Long,surf:Long,variant:Long,onSurf:Long,onVar
 private val ThemeGreen = scheme(0xFF25D366,0xFF0B141A,0xFF111B21,0xFF202C33,0xFFE9EDEF,0xFF8696A0,0xFF005C4B)
 private val ThemeBlue = scheme(0xFF38BDF8,0xFF0A1120,0xFF0F1B2E,0xFF1C2F47,0xFFE6F0FA,0xFF93A9C4,0xFF0C4A6E)
 private val ThemePurple = scheme(0xFFC084FC,0xFF150E24,0xFF1E1533,0xFF2E2150,0xFFF1EAFB,0xFFB3A6CC,0xFF581C87)
+private val ThemeAnime = scheme(0xFFF472B6,0xFF1E1029,0xFF2A1738,0xFF3D2352,0xFFFFF1F7,0xFFD8B4D8,0xFF831843)
+private val ThemeDark = scheme(0xFFA3A3A3,0xFF0A0A0A,0xFF141414,0xFF262626,0xFFF5F5F5,0xFFA3A3A3,0xFF404040)
+private val ThemeNeon = scheme(0xFF22D3EE,0xFF050816,0xFF0B1026,0xFF17204A,0xFFE0F7FF,0xFF8AB6FF,0xFF701A75)
+private val ThemePastel = lightColorScheme(
+    primary=Color(0xFFDB2777), onPrimary=Color.White,
+    primaryContainer=Color(0xFFFCE7F3), onPrimaryContainer=Color(0xFF500724),
+    secondary=Color(0xFF7C3AED), onSecondary=Color.White,
+    secondaryContainer=Color(0xFFEDE9FE), onSecondaryContainer=Color(0xFF2E1065),
+    background=Color(0xFFFFF7FB), onBackground=Color(0xFF3B2430),
+    surface=Color(0xFFFFFFFF), onSurface=Color(0xFF3B2430),
+    surfaceVariant=Color(0xFFFCE7F3), onSurfaceVariant=Color(0xFF8A5A6E),
+    outline=Color(0xFFF0ABCA), outlineVariant=Color(0xFFFCE7F3),
+    error=Color(0xFFB3261E), onError=Color.White,
+)
+private val ThemeColorful = scheme(0xFFFACC15,0xFF17112B,0xFF221A3F,0xFF352A5E,0xFFFFFBEB,0xFFC4B5FD,0xFF9D174D)
 private val ThemeLight = lightColorScheme(
     primary=Color(0xFF008069), onPrimary=Color.White,
     primaryContainer=Color(0xFFD9FDD3), onPrimaryContainer=Color(0xFF111B21),
@@ -86,15 +101,20 @@ private val AppShapes = Shapes(
 )
 
 @Composable
-private fun AppTheme(name: String, content: @Composable () -> Unit) {
-    val colors = when (name) {
-        "biru" -> ThemeBlue; "ungu" -> ThemePurple; "terang" -> ThemeLight; else -> ThemeGreen
+private fun AppTheme(name: String, webName: String, content: @Composable () -> Unit) {
+    // Halaman aplikasi mengikuti tema tampilan akun yang dipilih.
+    val colors = when (webName) {
+        "anime" -> ThemeAnime; "gelap" -> ThemeDark; "neon" -> ThemeNeon
+        "pastel" -> ThemePastel; "warna" -> ThemeColorful
+        else -> when (name) {
+            "biru" -> ThemeBlue; "ungu" -> ThemePurple; "terang" -> ThemeLight; else -> ThemeGreen
+        }
     }
     MaterialTheme(colorScheme = colors, shapes = AppShapes, content = content)
 }
 
 @Composable
-fun AppRoot(app: MainActivity) = AppTheme(app.themeName) {
+fun AppRoot(app: MainActivity) = AppTheme(app.themeName, app.webTheme) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val current = app.accounts.firstOrNull { it.id == app.currentId }
         when {
@@ -102,7 +122,6 @@ fun AppRoot(app: MainActivity) = AppTheme(app.themeName) {
             app.sessions == null -> Message(
                 "WebView di HP ini belum mendukung banyak profil. Perbarui \"Android System WebView\" dan Chrome dari Play Store, lalu buka lagi.",
             )
-            app.showVpn -> VpnScreen(app)
             app.showPool -> PoolScreen(app)
             app.showSettings -> SettingsScreen(app) { app.toggleSettings(false) }
             current == null -> HomeScreen(app)
@@ -177,7 +196,7 @@ private fun HeroCard(app: MainActivity) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(
-                    listOf(Color(0xFF0B7A6E), Color(0xFF2563EB), Color(0xFF7C3AED)),
+                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary, MaterialTheme.colorScheme.tertiary),
                 ),
             )
             .padding(20.dp),
@@ -231,18 +250,14 @@ private fun SectionTitle(text: String) {
 private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         NavigationBarItem(selected == "akun",
-            { app.toggleSettings(false); app.togglePoolScreen(false); app.toggleVpnScreen(false) },
+            { app.toggleSettings(false); app.togglePoolScreen(false) },
             icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
         NavigationBarItem(selected == "kolam",
-            { app.toggleSettings(false); app.toggleVpnScreen(false); app.togglePoolScreen(true) },
+            { app.toggleSettings(false); app.togglePoolScreen(true) },
             icon = { Icon(painterResource(R.drawable.ic_globe), null) }, label = { Text("Kolam") },
             colors = NavigationBarItemDefaults.colors())
         NavigationBarItem(selected == "atur", onSettings,
             icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
-        NavigationBarItem(selected == "vpn",
-            { app.toggleVpnScreen(true) },
-            icon = { Icon(painterResource(R.drawable.ic_shield), null) },
-            label = { Text("VPN") })
     }
 }
 
@@ -356,62 +371,6 @@ private fun MonitorSection(app: MainActivity) {
     }
 }
 
-@Composable
-private fun VpnSection(app: MainActivity) {
-    var config by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("VPN WireGuard", fontWeight = FontWeight.SemiBold)
-                Text("Hanya aplikasi ini, aplikasi lain tetap biasa",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(app.vpnOn, { app.toggleVpn(it) })
-        }
-        Text(if (app.vpnSaved) "Config sudah tersimpan" else "Belum ada config",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(config, { config = it }, Modifier.fillMaxWidth().height(140.dp),
-            label = { Text("Tempel config WireGuard (.conf)") })
-        Button({ app.saveVpnConfig(config) }, Modifier.fillMaxWidth()) { Text("Simpan config") }
-        Text("Ambil config dari akun VPN-mu sendiri (mis. Proton VPN → WireGuard), " +
-            "lalu tempel di sini. Tanpa config, VPN tidak bisa nyala.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        app.vpnMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VpnScreen(app: MainActivity) {
-    BackHandler { app.toggleVpnScreen(false) }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground),
-                navigationIcon = {
-                    IconButton({ app.toggleVpnScreen(false) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
-                    }
-                },
-                title = { Text("VPN khusus MusClone", fontWeight = FontWeight.Bold) },
-            )
-        },
-        bottomBar = { BottomTabs(app, "vpn") { app.toggleSettings(true) } },
-    ) { padding ->
-        Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { VpnSection(app) }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
@@ -452,7 +411,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     }
                 }
             }
-            item { SectionTitle("Tema tampilan akun") }
+            item { SectionTitle("Tema tampilan akun + aplikasi") }
             items(listOf(
                 "asli" to "Asli", "anime" to "Anime", "gelap" to "Gelap",
                 "neon" to "Neon", "pastel" to "Pastel", "warna" to "Warna-warni",
@@ -486,7 +445,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.4 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.5 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -926,9 +885,8 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                     label = { Text(if (proxyOn) "Proxy ON" else "Proxy") })
                 NavigationBarItem(false, sessions::reload,
                     icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") })
-                NavigationBarItem(app.showVpn, { app.toggleVpnScreen(true) },
-                    icon = { Icon(painterResource(R.drawable.ic_shield), null) },
-                    label = { Text("VPN") })
+                NavigationBarItem(false, { app.open(null); app.toggleSettings(true) },
+                    icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
             }
         },
     ) { padding ->
