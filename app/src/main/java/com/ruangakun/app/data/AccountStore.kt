@@ -8,6 +8,9 @@ import java.util.UUID
 /** id dipakai sebagai nama profil WebView dan tidak pernah dipakai ulang. */
 data class Account(val id: String, val name: String)
 
+/** Limit mingguan akun: persen terpakai + teks reset, terbaca dari halaman Usage. */
+data class UsageInfo(val percentUsed: Int, val resetText: String = "", val atMs: Long = 0L)
+
 /**
  * Proxy milik satu akun. Semua field mulai kosong; pengguna yang mengisinya.
  * ProxyController Android berlaku per proses, jadi proxy yang dipakai adalah
@@ -181,6 +184,22 @@ class AccountStore(context: Context) {
         get() = prefs.getString(KEY_KEYS, "").orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
         set(value) = prefs.edit().putString(KEY_KEYS, value.joinToString("\n")).apply()
 
+    /** Sisa limit mingguan terbaca dari halaman Usage akun (% terpakai). */
+    fun loadUsage(): Map<String, UsageInfo> {
+        val o = runCatching { JSONObject(prefs.getString(KEY_USAGE, "{}")) }.getOrDefault(JSONObject())
+        return o.keys().asSequence().associateWith { id ->
+            val v = o.optJSONObject(id) ?: JSONObject()
+            UsageInfo(v.optInt("pct", -1), v.optString("reset"), v.optLong("at"))
+        }.filterValues { it.percentUsed in 0..100 }
+    }
+
+    fun saveUsage(map: Map<String, UsageInfo>) {
+        val o = JSONObject()
+        map.forEach { (id, v) -> o.put(id, JSONObject().put("pct", v.percentUsed)
+            .put("reset", v.resetText).put("at", v.atMs)) }
+        prefs.edit().putString(KEY_USAGE, o.toString()).apply()
+    }
+
     /** Profil yang menunggu dihapus saat aplikasi dibuka berikutnya. */
     var pendingDeletion: Set<String>
         get() = prefs.getStringSet(KEY_DELETE, emptySet()).orEmpty().toSet()
@@ -194,5 +213,6 @@ class AccountStore(context: Context) {
         const val KEY_PROXIES = "proxies"
         const val KEY_POOL = "pool"
         const val KEY_KEYS = "webshare_keys"
+        const val KEY_USAGE = "usage"
     }
 }

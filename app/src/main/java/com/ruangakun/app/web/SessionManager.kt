@@ -74,6 +74,26 @@ class SessionManager(
         return true
     }
 
+    /**
+     * Baca teks Usage yang sedang tampil di halaman akun (Settings > General
+     * > Usage). Hanya teks yang memang ditampilkan ke pengguna; tidak ada
+     * cookie/token yang diambil keluar. Null kalau halaman Usage tidak terbuka.
+     */
+    fun readUsage(id: String, onResult: (String?) -> Unit) {
+        val view = live[id] ?: return onResult(null)
+        val host = runCatching { Uri.parse(view.url ?: "").host }.getOrNull() ?: ""
+        if (host != "muse.ai" && !host.endsWith(".muse.ai")) return onResult(null)
+        val js = "(function(){var t=(document.body&&document.body.innerText)||'';" +
+            "var i=t.search(/weekly limit/i);if(i<0)i=t.search(/%\\s*used/i);" +
+            "if(i<0)return '';return t.slice(Math.max(0,i-80),i+300);})()"
+        view.evaluateJavascript(js) { raw ->
+            val text = runCatching {
+                if (raw == null || raw == "null") "" else org.json.JSONTokener(raw).nextValue() as? String ?: ""
+            }.getOrDefault("")
+            onResult(text.ifBlank { null })
+        }
+    }
+
     fun reload() {
         live[currentId ?: return]?.reload()
     }
