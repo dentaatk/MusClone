@@ -238,6 +238,19 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
             colors = NavigationBarItemDefaults.colors())
         NavigationBarItem(selected == "atur", onSettings,
             icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            NavigationBarItem(false, { menu = true },
+                icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Kolam Proxy") },
+                    { menu = false; app.toggleSettings(false); app.togglePoolScreen(true) })
+                DropdownMenuItem({ Text("Pengaturan") },
+                    { menu = false; onSettings() })
+                DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
+                    { menu = false; app.toggleLock() })
+            }
+        }
     }
 }
 
@@ -469,7 +482,6 @@ private fun HomeScreen(app: MainActivity) {
     var deleting by remember { mutableStateOf<Account?>(null) }
     var proxySetting by remember { mutableStateOf<Account?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var topMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -480,21 +492,6 @@ private fun HomeScreen(app: MainActivity) {
                     titleContentColor = MaterialTheme.colorScheme.onBackground),
                 title = { Text("MusClone", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.headlineSmall) },
-                actions = {
-                    IconButton({ app.togglePoolScreen(true) }) {
-                        Icon(painterResource(R.drawable.ic_globe), "Kolam Proxy") }
-                    Box {
-                        IconButton({ topMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
-                        DropdownMenu(topMenu, { topMenu = false }) {
-                            DropdownMenuItem({ Text("Kolam Proxy") },
-                                { topMenu = false; app.togglePoolScreen(true) })
-                            DropdownMenuItem({ Text("Pengaturan") },
-                                { topMenu = false; app.toggleSettings(true) })
-                            DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
-                                { topMenu = false; app.toggleLock() })
-                        }
-                    }
-                },
             )
         },
         bottomBar = { BottomTabs(app, "akun") { app.toggleSettings(true) } },
