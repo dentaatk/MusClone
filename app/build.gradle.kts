@@ -61,3 +61,38 @@ dependencies {
     implementation("com.wireguard.android:tunnel:1.0.20260102")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
+
+// TEMP: tangkap log build gagal ke release build-log (dihapus setelah ketemu)
+val buildLog = StringBuilder()
+try {
+    val lm = project.logging
+    val listenerClass = Class.forName("org.gradle.internal.logging.events.OutputEventListener")
+    val proxy = java.lang.reflect.Proxy.newProxyInstance(
+        listenerClass.classLoader, arrayOf(listenerClass)) { _, _, args ->
+        try {
+            val ev = args?.firstOrNull()
+            val msg = ev?.javaClass?.getMethod("getMessage")?.invoke(ev)?.toString()
+            if (!msg.isNullOrBlank()) synchronized(buildLog) { buildLog.append(msg).append('\n') }
+        } catch (e: Exception) {}
+        null
+    }
+    lm.javaClass.getMethod("addOutputEventListener", listenerClass).invoke(lm, proxy)
+} catch (e: Exception) { println("log capture gagal: $e") }
+gradle.buildFinished {
+    if (failure != null) {
+        try {
+            val token = System.getenv("GITHUB_TOKEN") ?: return@buildFinished
+            val text = synchronized(buildLog) { buildLog.toString() }.takeLast(60000)
+            val body = "{\"tag_name\":\"build-log\",\"name\":\"build-log\",\"body\":" +
+                groovy.json.JsonOutput.toJson(text) + "}"
+            val conn = java.net.URL("https://api.github.com/repos/dentaatk/MusClone/releases")
+                .openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setRequestProperty("Accept", "application/vnd.github+json")
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            println("build-log upload: " + conn.responseCode)
+        } catch (e: Exception) { println("build-log gagal: $e") }
+    }
+}
