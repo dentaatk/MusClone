@@ -3,6 +3,7 @@ package com.ruangakun.app.web
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -34,12 +35,11 @@ object Downloads {
         context.getSystemService(DownloadManager::class.java).enqueue(request)
     }.isSuccess
 
-    /** Simpan isi file ke folder Downloads lewat MediaStore. */
+    /** Simpan isi file. Video ke koleksi Video (Movies/Download) biar
+     *  muncul di galeri; gambar ke Images; sisanya ke Downloads. */
     fun save(context: Context, rawName: String, mime: String, bytes: ByteArray): Boolean {
         var name = rawName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120)
         if (name.isBlank()) name = "download"
-        // Blob sering tanpa mime jelas: tebak dari ekstensi; video tanpa
-        // ekstensi diberi .mp4 supaya galeri mengenalinya sebagai video.
         var type = mime.takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
                 name.substringAfterLast('.', "").lowercase())
@@ -50,23 +50,42 @@ object Downloads {
             if (ext != null) name += ".$ext"
         }
         if (type == "application/octet-stream" && name.endsWith(".mp4", true)) type = "video/mp4"
+        if (name.endsWith(".mp4", true) && !type.startsWith("video/")) type = "video/mp4"
         val resolver = context.contentResolver
+        val (collection, relPath) = when {
+            type.startsWith("video/") ->
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI to
+                    (Environment.DIRECTORY_MOVIES + "/" + Environment.DIRECTORY_DOWNLOADS)
+            type.startsWith("image/") ->
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI to
+                    (Environment.DIRECTORY_PICTURES + "/" + Environment.DIRECTORY_DOWNLOADS)
+            type.startsWith("audio/") ->
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI to
+                    (Environment.DIRECTORY_MUSIC + "/" + Environment.DIRECTORY_DOWNLOADS)
+            else -> MediaStore.Downloads.EXTERNAL_CONTENT_URI to Environment.DIRECTORY_DOWNLOADS
+        }
         var target: Uri? = null
-        return runCatching {
+        val ok = runCatching {
             val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, name)
-                put(MediaStore.Downloads.MIME_TYPE, type)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-                // Jalur publik eksplisit: file benar-benar di folder Download,
-                // bukan koleksi tersembunyi aplikasi, jadi ketemu di galeri/file manager.
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, type)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-            val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+            val uri = requireNotNull(resolver.insert(collection, values))
             target = uri
             requireNotNull(resolver.openOutputStream(uri)).use { it.write(bytes) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+            resolver.update(uri, ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }, null, null)
+            // Minta galeri memindai file baru ini.
+            val path = Environment.getExternalStoragePublicDirectory(
+                relPath.substringBefore('/')).absolutePath + "/" +
+                relPath.substringAfter('/', "") + "/" + name
+            MediaScannerConnection.scanFile(context, arrayOf(path), arrayOf(type), null)
         }.onFailure {
             target?.let { resolver.delete(it, null, null) }
         }.isSuccess
+        return ok
     }
 }

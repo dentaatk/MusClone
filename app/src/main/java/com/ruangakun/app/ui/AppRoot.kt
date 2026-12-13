@@ -292,7 +292,6 @@ private fun MonitorSection(app: MainActivity) {
             ramTotal = info.totalMem; ramUsed = info.totalMem - info.availMem
             val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
             storageTotal = stat.totalBytes; storageFree = stat.availableBytes
-            app.accounts.forEach { app.refreshUsage(it.id) }
             kotlinx.coroutines.delay(5000)
         }
     }
@@ -340,24 +339,6 @@ private fun MonitorSection(app: MainActivity) {
                     }, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val u = app.usage[account.id]
-                    if (u != null) {
-                        Text("Limit: ${u.percentUsed}% terpakai" +
-                            if (u.resetText.isNotBlank()) " · ${u.resetText}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        LinearProgressIndicator(
-                            progress = { u.percentUsed / 100f },
-                            modifier = Modifier.fillMaxWidth().height(6.dp)
-                                .clip(RoundedCornerShape(50)),
-                        )
-                    } else {
-                        Text("Limit: buka akun → Pengaturan → Usage sekali",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
                 }
                 TextButton({ app.open(account.id) }) { Text("Buka") }
             }
@@ -425,7 +406,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.1 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.2 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -534,23 +515,6 @@ private fun HomeScreen(app: MainActivity) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                val u = app.usage[account.id]
-                                if (u != null) {
-                                    Text("Limit ${u.percentUsed}% terpakai" +
-                                        if (u.resetText.isNotBlank()) " · ${u.resetText}" else "",
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    LinearProgressIndicator(
-                                        progress = { u.percentUsed / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(5.dp)
-                                            .clip(RoundedCornerShape(50)))
-                                } else {
-                                    Text("Limit: buka akun → Usage sekali",
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(if (proxy.enabled) "ON" else "OFF",
@@ -844,9 +808,6 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
 private fun SessionScreen(app: MainActivity, account: Account) {
     val sessions = app.sessions ?: return
     var switching by remember { mutableStateOf(false) }
-    LaunchedEffect(account.id) {
-        while (true) { app.refreshUsage(account.id); kotlinx.coroutines.delay(8000) }
-    }
 
     BackHandler { if (!sessions.goBack()) app.open(null) }
 

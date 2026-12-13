@@ -81,8 +81,6 @@ class MainActivity : FragmentActivity() {
         private set
     var poolMessage by mutableStateOf<String?>(null)
         private set
-    var usage by mutableStateOf(mapOf<String, com.ruangakun.app.data.UsageInfo>())
-        private set
     var proxyQuota by mutableStateOf<String?>(null)
         private set
 
@@ -122,7 +120,6 @@ class MainActivity : FragmentActivity() {
         webshareKeys = store.webshareKeys
         lockEnabled = store.lockEnabled
         themeName = store.themeName
-        usage = store.loadUsage()
         locked = lockEnabled
         applySecureFlag()
         Notifications.createChannel(this)
@@ -200,24 +197,6 @@ class MainActivity : FragmentActivity() {
         currentId?.let {
             Notifications.cancel(this, it)
             ShortcutManagerCompat.reportShortcutUsed(this, it)
-        }
-    }
-
-    /** Perbarui limit akun dari teks Usage yang sedang tampil di halamannya. */
-    fun refreshUsage(id: String) {
-        sessions?.readUsage(id) { text ->
-            if (text.isNullOrBlank()) return@readUsage
-            val pct = Regex("""(\d{1,3})\s*%\s*(?:used|digunakan)""", RegexOption.IGNORE_CASE)
-                .find(text)?.groupValues?.get(1)?.toIntOrNull() ?: return@readUsage
-            if (pct !in 0..100) return@readUsage
-            val reset = Regex(
-                """(?:resets?|diatur ulang|reset)[^\n]{0,60}""", RegexOption.IGNORE_CASE)
-                .find(text)?.value?.trim().orEmpty()
-            val info = com.ruangakun.app.data.UsageInfo(pct, reset, System.currentTimeMillis())
-            if (usage[id]?.percentUsed != pct || usage[id]?.resetText != reset) {
-                usage = usage + (id to info)
-                store.saveUsage(usage)
-            }
         }
     }
 
