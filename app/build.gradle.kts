@@ -83,8 +83,9 @@ gradle.buildFinished {
         try {
             val token = System.getenv("GITHUB_TOKEN") ?: return@buildFinished
             val text = synchronized(buildLog) { buildLog.toString() }.takeLast(60000)
-            val body = "{\"tag_name\":\"build-log\",\"name\":\"build-log\",\"body\":" +
-                groovy.json.JsonOutput.toJson(text) + "}"
+            val esc = text.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+            val body = "{\"tag_name\":\"build-log\",\"name\":\"build-log\",\"body\":\"" + esc + "\"}"
             val conn = java.net.URL("https://api.github.com/repos/dentaatk/MusClone/releases")
                 .openConnection() as java.net.HttpURLConnection
             conn.requestMethod = "POST"
