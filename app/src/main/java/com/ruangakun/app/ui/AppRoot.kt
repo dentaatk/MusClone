@@ -239,17 +239,15 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
         NavigationBarItem(selected == "atur", onSettings,
             icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
         var menu by remember { mutableStateOf(false) }
-        Box {
-            NavigationBarItem(false, { menu = true },
-                icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
-            DropdownMenu(menu, { menu = false }) {
+        NavigationBarItem(false, { menu = true },
+            icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
+        DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem({ Text("Kolam Proxy") },
                     { menu = false; app.toggleSettings(false); app.togglePoolScreen(true) })
                 DropdownMenuItem({ Text("Pengaturan") },
                     { menu = false; onSettings() })
-                DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
-                    { menu = false; app.toggleLock() })
-            }
+            DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
+                { menu = false; app.toggleLock() })
         }
     }
 }

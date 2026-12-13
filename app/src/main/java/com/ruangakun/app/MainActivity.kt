@@ -42,6 +42,11 @@ import com.ruangakun.app.ui.AppRoot
 import com.ruangakun.app.web.ProxyManager
 import com.ruangakun.app.web.ProxyTools
 import com.ruangakun.app.web.SessionManager
+import com.wireguard.android.backend.GoBackend
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.io.BufferedReader
+import java.io.StringReader
 import java.util.concurrent.Executors
 import java.io.File
 
@@ -112,6 +117,19 @@ class MainActivity : FragmentActivity() {
             pickerOpen = false
             fileCallback?.onReceiveValue(uris)
             fileCallback = null
+        }
+
+    private val vpnBackend by lazy { GoBackend(applicationContext) }
+    private val vpnTunnel = object : Tunnel {
+        override fun getName() = "musclone"
+        override fun onStateChange(newState: Tunnel.State) {
+            runOnUiThread { vpnOn = newState == Tunnel.State.UP }
+        }
+    }
+    private val vpnPermission =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode == RESULT_OK) startVpn()
+            else { vpnOn = false; vpnMessage = "Izin VPN ditolak" }
         }
 
     private val appPermissions =
@@ -331,12 +349,57 @@ class MainActivity : FragmentActivity() {
         webTheme = name; store.webTheme = name; sessions?.webTheme = name
     }
 
+    /** Config WireGuard milik user sendiri; VPN hanya untuk aplikasi ini. */
+    private fun scopedVpnConfig(raw: String): Config {
+        val lines = raw.lines().toMutableList()
+        var inInterface = false; var inserted = false
+        for (i in lines.indices) {
+            val t = lines[i].trim()
+            if (t.startsWith("[")) inInterface = t.equals("[Interface]", true)
+            else if (inInterface && t.startsWith("IncludedApplications", true)) {
+                lines[i] = "IncludedApplications = $packageName"; inserted = true
+            }
+        }
+        if (!inserted) {
+            val idx = lines.indexOfFirst { it.trim().equals("[Interface]", true) }
+            require(idx >= 0) { "Bagian [Interface] tidak ada" }
+            lines.add(idx + 1, "IncludedApplications = $packageName")
+        }
+        return Config.parse(BufferedReader(StringReader(lines.joinToString("\n"))))
+    }
+
     fun saveVpnConfig(raw: String) {
         val clean = raw.trim()
         if (clean.isEmpty()) { vpnMessage = "Config kosong"; return }
-        store.vpnConfig = clean; vpnSaved = true; vpnMessage = "Config tersimpan"
+        runCatching { scopedVpnConfig(clean) }
+            .onSuccess {
+                store.vpnConfig = clean; vpnSaved = true
+                vpnMessage = "Config VPN tersimpan. Nyalakan tombolnya."
+            }
+            .onFailure { vpnMessage = "Config tidak valid: ${it.message}" }
     }
-    fun toggleVpn(on: Boolean) { vpnOn = false; vpnMessage = "VPN belum aktif" }
+
+    fun toggleVpn(on: Boolean) {
+        if (!on) {
+            io.execute { runCatching { vpnBackend.setState(vpnTunnel, Tunnel.State.DOWN, null) } }
+            vpnOn = false; vpnMessage = "VPN mati"; return
+        }
+        if (store.vpnConfig.isBlank()) {
+            vpnMessage = "Tempel config WireGuard dulu, lalu Simpan"; return
+        }
+        val prepare = VpnService.prepare(this)
+        if (prepare != null) vpnPermission.launch(prepare) else startVpn()
+    }
+
+    private fun startVpn() {
+        val raw = store.vpnConfig
+        vpnMessage = "Menyalakan VPN…"
+        io.execute {
+            runCatching { vpnBackend.setState(vpnTunnel, Tunnel.State.UP, scopedVpnConfig(raw)) }
+                .onSuccess { runOnUiThread { vpnOn = true; vpnMessage = "VPN nyala, khusus MusClone" } }
+                .onFailure { e -> runOnUiThread { vpnOn = false; vpnMessage = "VPN gagal: ${e.message}" } }
+        }
+    }
 
     fun togglePoolScreen(show: Boolean) {
         showPool = show; if (show) showSettings = false
