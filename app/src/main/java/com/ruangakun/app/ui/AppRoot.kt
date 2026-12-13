@@ -3,6 +3,7 @@ package com.ruangakun.app.ui
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -25,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -42,24 +44,28 @@ import androidx.compose.ui.res.painterResource
 // Palet modern tetap (bukan dynamic color) supaya kontras teks selalu
 // terbaca jelas, termasuk di HP jadul dan mode gelap/terang.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF00796B), onPrimary = Color.White,
+    primary = Color(0xFF0B7A6E), onPrimary = Color.White,
     primaryContainer = Color(0xFFCDEEE7), onPrimaryContainer = Color(0xFF00332C),
-    secondary = Color(0xFF38618C), onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD6E6F5), onSecondaryContainer = Color(0xFF0B2A44),
-    background = Color(0xFFF4F7F7), onBackground = Color(0xFF17201E),
+    secondary = Color(0xFF4F46E5), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0E7FF), onSecondaryContainer = Color(0xFF1E1B4B),
+    tertiary = Color(0xFFD97706), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFEF3C7), onTertiaryContainer = Color(0xFF451A03),
+    background = Color(0xFFF3F6FB), onBackground = Color(0xFF17201E),
     surface = Color.White, onSurface = Color(0xFF17201E),
-    surfaceVariant = Color(0xFFE2EBE9), onSurfaceVariant = Color(0xFF3E4B48),
+    surfaceVariant = Color(0xFFE4EAF2), onSurfaceVariant = Color(0xFF3E4B48),
     outline = Color(0xFF8FA3A0), outlineVariant = Color(0xFFC9D6D3),
     error = Color(0xFFB3261E), onError = Color.White,
 )
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF5FD3C0), onPrimary = Color(0xFF00332C),
     primaryContainer = Color(0xFF00554A), onPrimaryContainer = Color(0xFFCDEEE7),
-    secondary = Color(0xFFA8CBEA), onSecondary = Color(0xFF0B2A44),
-    secondaryContainer = Color(0xFF234A6B), onSecondaryContainer = Color(0xFFD6E6F5),
-    background = Color(0xFF0E1518), onBackground = Color(0xFFE6EFED),
-    surface = Color(0xFF162126), onSurface = Color(0xFFE6EFED),
-    surfaceVariant = Color(0xFF24353B), onSurfaceVariant = Color(0xFFC3D2CF),
+    secondary = Color(0xFFB7BDFB), onSecondary = Color(0xFF1E1B4B),
+    secondaryContainer = Color(0xFF2E2A6B), onSecondaryContainer = Color(0xFFE0E7FF),
+    tertiary = Color(0xFFFBBF24), onTertiary = Color(0xFF451A03),
+    tertiaryContainer = Color(0xFF5B3A08), onTertiaryContainer = Color(0xFFFEF3C7),
+    background = Color(0xFF0B101E), onBackground = Color(0xFFE6EFED),
+    surface = Color(0xFF151D2E), onSurface = Color(0xFFE6EFED),
+    surfaceVariant = Color(0xFF22304A), onSurfaceVariant = Color(0xFFC3D2CF),
     outline = Color(0xFF71898A), outlineVariant = Color(0xFF33474D),
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
 )
@@ -107,13 +113,23 @@ private fun Message(text: String, button: String? = null, onClick: () -> Unit = 
 
 @Composable
 private fun Avatar(name: String) {
-    val palette = listOf(0xFF6750A4, 0xFF00695C, 0xFFB3261E, 0xFF1565C0, 0xFF8D5000)
+    val palettes = listOf(
+        listOf(Color(0xFF6366F1), Color(0xFF8B5CF6)),
+        listOf(Color(0xFF0D9488), Color(0xFF22C55E)),
+        listOf(Color(0xFFF43F5E), Color(0xFFF97316)),
+        listOf(Color(0xFF0284C7), Color(0xFF06B6D4)),
+        listOf(Color(0xFFD97706), Color(0xFFFACC15)),
+    )
+    val colors = palettes[Math.floorMod(name.hashCode(), palettes.size)]
     Box(
-        Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
-            .background(Color(palette[Math.floorMod(name.hashCode(), palette.size)])),
+        Modifier.size(52.dp).clip(RoundedCornerShape(18.dp))
+            .background(Brush.linearGradient(colors)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+        Text(
+            name.take(1).uppercase(), color = Color.White,
+            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+        )
     }
 }
 
@@ -126,6 +142,76 @@ private fun SharedBanner(app: MainActivity) {
             TextButton(app::clearShared) { Text("Batal") }
         }
     }
+}
+
+@Composable
+private fun StatusChip(label: String, bg: Color, fg: Color) {
+    Surface(color = bg, contentColor = fg, shape = RoundedCornerShape(50)) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(fg))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun HeroCard(app: MainActivity) {
+    val proxyOn = app.accounts.count { app.proxyOf(it.id).enabled }
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF0B7A6E), Color(0xFF2563EB), Color(0xFF7C3AED)),
+                ),
+            )
+            .padding(20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column {
+                Text(
+                    "Semua akun Muse, satu tempat",
+                    color = Color.White, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    "Ketuk akun untuk membuka. Proxy tiap akun bisa diatur sendiri.",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    "${app.accounts.size}" to "Akun",
+                    "$proxyOn" to "Proxy nyala",
+                    "${app.pool.size}" to "Di kolam",
+                ).forEach { (value, label) ->
+                    Surface(
+                        color = Color.White.copy(alpha = 0.16f),
+                        contentColor = Color.White,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(value, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(label, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 6.dp),
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,13 +266,29 @@ private fun HomeScreen(app: MainActivity) {
     ) { padding ->
         Column(Modifier.padding(padding)) {
             SharedBanner(app)
-            if (app.accounts.isEmpty()) {
-                Message("Belum ada akun. Ketuk \"Tambah akun\" untuk mulai.")
-            } else {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item { HeroCard(app) }
+                if (app.accounts.isEmpty()) {
+                    item {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier.fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp)),
+                        ) {
+                            Text(
+                                "Belum ada akun. Ketuk \"Tambah akun\" untuk mulai.",
+                                Modifier.padding(20.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                } else {
+                    item { SectionTitle("Akun saya") }
                     items(app.accounts, key = { it.id }) { account ->
                         var menu by remember { mutableStateOf(false) }
                         ElevatedCard(
@@ -196,7 +298,10 @@ private fun HomeScreen(app: MainActivity) {
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
-                            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+                            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+                            modifier = Modifier.border(
+                                1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(22.dp),
+                            ),
                         ) {
                             ListItem(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -229,20 +334,7 @@ private fun HomeScreen(app: MainActivity) {
                                             MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    Surface(
-                                        color = bg,
-                                        contentColor = fg,
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.padding(top = 6.dp),
-                                    ) {
-                                        Text(
-                                            label,
-                                            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    Box(Modifier.padding(top = 6.dp)) { StatusChip(label, bg, fg) }
                                 },
                                 trailingContent = {
                                     Box {
@@ -385,7 +477,7 @@ private fun AddAccountDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Tambah akun") },
         text = {
             Column(
@@ -438,7 +530,7 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Setting proxy · ${account.name}") },
         text = {
             Column(
@@ -524,9 +616,30 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                     IconButton({ app.open(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Daftar akun") }
                 },
                 title = {
-                    Row(Modifier.clickable { switching = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(account.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(Icons.Filled.ArrowDropDown, "Ganti akun")
+                    Row(
+                        Modifier.clickable { switching = true }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Avatar(account.name)
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    account.name, Modifier.weight(1f, fill = false),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Icon(Icons.Filled.ArrowDropDown, "Ganti akun")
+                            }
+                            val proxy = app.proxyOf(account.id)
+                            Text(
+                                if (proxy.enabled) "Proxy nyala · ${proxy.host}:${proxy.port}" else "Tanpa proxy aktif",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (proxy.enabled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -558,15 +671,27 @@ private fun SessionScreen(app: MainActivity, account: Account) {
 
     if (switching) {
         ModalBottomSheet({ switching = false }) {
-            LazyColumn(Modifier.navigationBarsPadding()) {
+            Column(Modifier.navigationBarsPadding()) {
+                Text(
+                    "Ganti akun", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                )
+                LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                 items(app.accounts, key = { it.id }) {
                     ListItem(
                         modifier = Modifier.clickable { switching = false; app.open(it.id) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = { Avatar(it.name) },
                         headlineContent = { Text(it.name) },
-                        trailingContent = { if (it.id == account.id) Text("Aktif") },
+                        trailingContent = {
+                            if (it.id == account.id) StatusChip(
+                                "Aktif",
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        },
                     )
+                }
                 }
             }
         }
@@ -624,7 +749,7 @@ private fun PoolScreen(app: MainActivity) {
             }
             if (app.poolBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
 
-            item { Text("Webshare", style = MaterialTheme.typography.titleMedium) }
+            item { SectionTitle("Webshare") }
             items(app.webshareKeys) { key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -665,7 +790,7 @@ private fun PoolScreen(app: MainActivity) {
                 ) { Text("Ambil proxy dari Webshare") }
             }
 
-            item { Text("Impor tempel", style = MaterialTheme.typography.titleMedium) }
+            item { SectionTitle("Impor tempel") }
             item {
                 Text(
                     "Satu proxy per baris, dari provider apa pun: " +
@@ -709,12 +834,7 @@ private fun PoolScreen(app: MainActivity) {
                     enabled = !app.poolBusy,
                 ) { Text("Tes jalur akun") }
             }
-            item {
-                Text(
-                    "Isi kolam: ${app.pool.size} proxy",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            item { SectionTitle("Isi kolam · ${app.pool.size} proxy") }
             items(app.pool, key = { "${it.host}:${it.port}:${it.username}" }) { entry ->
                 ElevatedCard(
                     shape = RoundedCornerShape(20.dp),
@@ -725,11 +845,24 @@ private fun PoolScreen(app: MainActivity) {
                 ) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = {
+                            Box(
+                                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_globe), null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        },
                         headlineContent = {
                             Text(
                                 "${entry.host}:${entry.port}",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         },
                         supportingContent = {
