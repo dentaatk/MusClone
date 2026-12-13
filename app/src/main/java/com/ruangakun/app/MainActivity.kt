@@ -83,6 +83,8 @@ class MainActivity : FragmentActivity() {
         private set
     var showSettings by mutableStateOf(false)
         private set
+    var showVpn by mutableStateOf(false)
+        private set
     var poolBusy by mutableStateOf(false)
         private set
     var poolMessage by mutableStateOf<String?>(null)
@@ -402,11 +404,17 @@ class MainActivity : FragmentActivity() {
     }
 
     fun togglePoolScreen(show: Boolean) {
-        showPool = show; if (show) showSettings = false
+        showPool = show; if (show) { showSettings = false; showVpn = false }
         if (show) poolMessage = null
     }
 
-    fun toggleSettings(show: Boolean) { showSettings = show; if (show) showPool = false }
+    fun toggleSettings(show: Boolean) {
+        showSettings = show; if (show) { showPool = false; showVpn = false }
+    }
+
+    fun toggleVpnScreen(show: Boolean) {
+        showVpn = show; if (show) { showPool = false; showSettings = false }
+    }
 
     fun addWebshareKey(key: String) {
         val clean = key.trim()

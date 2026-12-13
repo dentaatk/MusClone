@@ -102,6 +102,7 @@ fun AppRoot(app: MainActivity) = AppTheme(app.themeName) {
             app.sessions == null -> Message(
                 "WebView di HP ini belum mendukung banyak profil. Perbarui \"Android System WebView\" dan Chrome dari Play Store, lalu buka lagi.",
             )
+            app.showVpn -> VpnScreen(app)
             app.showPool -> PoolScreen(app)
             app.showSettings -> SettingsScreen(app) { app.toggleSettings(false) }
             current == null -> HomeScreen(app)
@@ -230,25 +231,18 @@ private fun SectionTitle(text: String) {
 private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         NavigationBarItem(selected == "akun",
-            { app.toggleSettings(false); app.togglePoolScreen(false) },
+            { app.toggleSettings(false); app.togglePoolScreen(false); app.toggleVpnScreen(false) },
             icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
         NavigationBarItem(selected == "kolam",
-            { app.toggleSettings(false); app.togglePoolScreen(true) },
+            { app.toggleSettings(false); app.toggleVpnScreen(false); app.togglePoolScreen(true) },
             icon = { Icon(painterResource(R.drawable.ic_globe), null) }, label = { Text("Kolam") },
             colors = NavigationBarItemDefaults.colors())
         NavigationBarItem(selected == "atur", onSettings,
             icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
-        var menu by remember { mutableStateOf(false) }
-        NavigationBarItem(false, { menu = true },
-            icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
-        DropdownMenu(menu, { menu = false }) {
-                DropdownMenuItem({ Text("Kolam Proxy") },
-                    { menu = false; app.toggleSettings(false); app.togglePoolScreen(true) })
-                DropdownMenuItem({ Text("Pengaturan") },
-                    { menu = false; onSettings() })
-            DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
-                { menu = false; app.toggleLock() })
-        }
+        NavigationBarItem(selected == "vpn",
+            { app.toggleVpnScreen(true) },
+            icon = { Icon(painterResource(R.drawable.ic_shield), null) },
+            label = { Text("VPN") })
     }
 }
 
@@ -391,6 +385,35 @@ private fun VpnSection(app: MainActivity) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun VpnScreen(app: MainActivity) {
+    BackHandler { app.toggleVpnScreen(false) }
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground),
+                navigationIcon = {
+                    IconButton({ app.toggleVpnScreen(false) }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali")
+                    }
+                },
+                title = { Text("VPN khusus MusClone", fontWeight = FontWeight.Bold) },
+            )
+        },
+        bottomBar = { BottomTabs(app, "vpn") { app.toggleSettings(true) } },
+    ) { padding ->
+        Column(
+            Modifier.padding(padding).verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { VpnSection(app) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
     BackHandler { onBack() }
     Scaffold(
@@ -448,8 +471,6 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     }
                 }
             }
-            item { SectionTitle("VPN khusus MusClone") }
-            item { VpnSection(app) }
             item { SectionTitle("Keamanan") }
             item {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -465,7 +486,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.3 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.4 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -905,17 +926,9 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                     label = { Text(if (proxyOn) "Proxy ON" else "Proxy") })
                 NavigationBarItem(false, sessions::reload,
                     icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") })
-                NavigationBarItem(false, { menu = true },
-                    icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Kolam Proxy") },
-                        { menu = false; app.togglePoolScreen(true) })
-                    DropdownMenuItem({ Text("Pengaturan") },
-                        { menu = false; app.toggleSettings(true) })
-                    DropdownMenuItem(
-                        { Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
-                        { menu = false; app.toggleLock() })
-                }
+                NavigationBarItem(app.showVpn, { app.toggleVpnScreen(true) },
+                    icon = { Icon(painterResource(R.drawable.ic_shield), null) },
+                    label = { Text("VPN") })
             }
         },
     ) { padding ->
