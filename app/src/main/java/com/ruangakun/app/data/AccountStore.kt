@@ -137,6 +137,14 @@ class AccountStore(context: Context) {
         get() = prefs.getString(KEY_THEME, "hijau") ?: "hijau"
         set(value) = prefs.edit().putString(KEY_THEME, value).apply()
 
+    var webTheme: String
+        get() = prefs.getString(KEY_WEB_THEME, "asli") ?: "asli"
+        set(value) = prefs.edit().putString(KEY_WEB_THEME, value).apply()
+
+    var vpnConfig: String
+        get() = prefs.getString(KEY_VPN_CONFIG, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_VPN_CONFIG, value).apply()
+
     var lockEnabled: Boolean
         get() = prefs.getBoolean(KEY_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_LOCK, value).apply()
@@ -191,6 +199,8 @@ class AccountStore(context: Context) {
         const val KEY_LIST = "list"
         const val KEY_LOCK = "lock"
         const val KEY_THEME = "theme"
+        const val KEY_WEB_THEME = "web_theme"
+        const val KEY_VPN_CONFIG = "vpn_config"
         const val KEY_DELETE = "pending_deletion"
         const val KEY_PROXIES = "proxies"
         const val KEY_POOL = "pool"

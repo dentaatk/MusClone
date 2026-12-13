@@ -53,6 +53,23 @@ class SessionManager(
     private val busy = mutableSetOf<String>()
     private val io = Executors.newSingleThreadExecutor()
     private val downloads = mutableMapOf<String, Downloads.Session>()
+    var webTheme: String = "asli"
+        set(value) { field = value; live.values.forEach(::applyWebTheme) }
+
+    private fun applyWebTheme(view: WebView) {
+        val css = when (webTheme) {
+            "anime" -> "html{filter:saturate(1.25)}body{background:linear-gradient(160deg,#ffe4f1,#e0f2fe)!important}button{border-radius:999px!important}"
+            "gelap" -> "html{filter:invert(0.92) hue-rotate(180deg)}img,video{filter:invert(1) hue-rotate(180deg)}"
+            "neon" -> "body{background:#050510!important;color:#0ff!important}button{background:#111!important;color:#f0f!important;border:1px solid #0ff!important;box-shadow:0 0 12px #0ff}"
+            "pastel" -> "body{background:#fff7ed!important}button{border-radius:18px!important;background:#fbcfe8!important;color:#831843!important}"
+            "warna" -> "body{background:linear-gradient(135deg,#fef9c3,#fbcfe8,#bfdbfe)!important}button{border-radius:14px!important}"
+            else -> ""
+        }
+        view.evaluateJavascript(
+            "(function(){var s=document.getElementById('ruang-theme');" +
+            "if(!s){s=document.createElement('style');s.id='ruang-theme';document.head.appendChild(s);}" +
+            "s.textContent=" + JSONObject.quote(css) + ";})()", null)
+    }
     private var currentId: String? = null
 
     fun show(id: String) {
@@ -135,6 +152,8 @@ class SessionManager(
         WebViewCompat.addDocumentStartJavaScript(view, WebScripts.DOCUMENT_START, BRIDGE_ORIGINS)
 
         view.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String?) { applyWebTheme(v) }
+
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
                 if (url.scheme == "https") {
