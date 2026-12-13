@@ -28,18 +28,30 @@ object WebScripts {
             else document.execCommand('insertLineBreak');
           }, true);
 
-          // Download blob: dan data:
-          var MAX = 40 * 1024 * 1024;
+          // Download blob: dan data: tanpa batas ukuran, dikirim per
+          // potongan kecil supaya file besar tidak ditahan semua di RAM.
           window.__ruangFetch = function (url, name) {
+            var id = 'f' + Date.now() + Math.random().toString(36).slice(2);
             fetch(url).then(function (r) { return r.blob(); }).then(function (blob) {
-              if (blob.size > MAX) { send({ type: 'error', message: 'File lebih dari 40 MB' }); return; }
-              var reader = new FileReader();
-              reader.onload = function () {
-                send({ type: 'file', name: name || 'download', mime: blob.type,
-                       data: String(reader.result).split(',')[1] || '' });
-              };
-              reader.onerror = function () { send({ type: 'error', message: 'Gagal membaca file' }); };
-              reader.readAsDataURL(blob);
+              send({ type: 'file-start', id: id, name: name || 'download',
+                     mime: blob.type, size: blob.size });
+              var CHUNK = 512 * 1024, offset = 0;
+              function next() {
+                if (offset >= blob.size) { send({ type: 'file-end', id: id }); return; }
+                var part = blob.slice(offset, offset + CHUNK);
+                offset += part.size;
+                var reader = new FileReader();
+                reader.onload = function () {
+                  send({ type: 'file-chunk', id: id,
+                         data: String(reader.result).split(',')[1] || '' });
+                  next();
+                };
+                reader.onerror = function () {
+                  send({ type: 'file-abort', id: id, message: 'Gagal membaca file' });
+                };
+                reader.readAsDataURL(part);
+              }
+              next();
             }).catch(function () { send({ type: 'error', message: 'Gagal mengambil file' }); });
           };
           document.addEventListener('click', function (e) {

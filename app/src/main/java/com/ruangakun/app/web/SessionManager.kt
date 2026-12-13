@@ -52,6 +52,7 @@ class SessionManager(
     private val live = LinkedHashMap<String, WebView>(16, 0.75f, true)
     private val busy = mutableSetOf<String>()
     private val io = Executors.newSingleThreadExecutor()
+    private val downloads = mutableMapOf<String, Downloads.Session>()
     private var currentId: String? = null
 
     fun show(id: String) {
@@ -228,18 +229,44 @@ class SessionManager(
                 onReplyDone(id)
             }
             "error" -> toast(json.optString("message", "Download gagal"))
-            "file" -> {
+            "file-start" -> {
                 val app = activity.applicationContext
+                val id = json.optString("id")
                 io.execute {
-                    val ok = runCatching {
-                        val bytes = Base64.decode(json.getString("data"), Base64.DEFAULT)
-                        Downloads.save(app, json.optString("name"), json.optString("mime"), bytes)
-                    }.getOrDefault(false)
-                    val name = json.optString("name").ifBlank { "file" }
+                    val session = Downloads.begin(
+                        app, json.optString("name"), json.optString("mime"))
+                    if (session == null) {
+                        activity.runOnUiThread { toast("Download gagal") }
+                    } else {
+                        downloads[id] = session
+                        activity.runOnUiThread { toast("Download dimulai: ${session.name}") }
+                    }
+                }
+            }
+            "file-chunk" -> {
+                val id = json.optString("id")
+                val data = json.optString("data")
+                io.execute {
+                    runCatching {
+                        downloads[id]?.write(Base64.decode(data, Base64.DEFAULT))
+                    }.onFailure { downloads.remove(id)?.abort() }
+                }
+            }
+            "file-end" -> {
+                val id = json.optString("id")
+                io.execute {
+                    val session = downloads.remove(id)
+                    val ok = session?.finish() == true
+                    val name = session?.name ?: "file"
                     activity.runOnUiThread {
                         toast(if (ok) "Selesai: $name tersimpan, cek galeri/Download" else "Download gagal")
                     }
                 }
+            }
+            "file-abort" -> {
+                val id = json.optString("id")
+                io.execute { downloads.remove(id)?.abort() }
+                toast(json.optString("message", "Download gagal"))
             }
         }
     }
