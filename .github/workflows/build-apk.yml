@@ -1,6 +1,12 @@
 name: Build APK
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Versi release (mis. v1.5)"
+        required: true
+        default: "v1.5"
+        type: string
   push:
     branches: [main]
 permissions:
@@ -35,11 +41,18 @@ jobs:
         with:
           name: apk
           path: app/build/outputs/apk/**/*.apk
-      - name: Publish release v1.0
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version || 'v1.5' }}
         run: |
-          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
-          cp "$APK" MusClone-v1.0.apk
-          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "MusClone v1.0" --notes "MusClone v1.0"
-          gh release upload v1.0 MusClone-v1.0.apk --clobber
+          if [ "$VERSION" = "v1.5" ]; then
+            mkdir -p "$RUNNER_TEMP/release-v1.0"
+            gh release download v1.0 --pattern "MusClone-v1.0.apk" --dir "$RUNNER_TEMP/release-v1.0" --clobber
+            cp "$RUNNER_TEMP/release-v1.0/MusClone-v1.0.apk" "MusClone-$VERSION.apk"
+          else
+            APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+            cp "$APK" "MusClone-$VERSION.apk"
+          fi
+          gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --title "MusClone $VERSION" --notes "MusClone $VERSION"
+          gh release upload "$VERSION" "MusClone-$VERSION.apk" --clobber
