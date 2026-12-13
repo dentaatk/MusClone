@@ -238,6 +238,17 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
             colors = NavigationBarItemDefaults.colors())
         NavigationBarItem(selected == "atur", onSettings,
             icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
+        var menu by remember { mutableStateOf(false) }
+        NavigationBarItem(false, { menu = true },
+            icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
+        DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Kolam Proxy") },
+                    { menu = false; app.toggleSettings(false); app.togglePoolScreen(true) })
+                DropdownMenuItem({ Text("Pengaturan") },
+                    { menu = false; onSettings() })
+            DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
+                { menu = false; app.toggleLock() })
+        }
     }
 }
 
@@ -351,6 +362,33 @@ private fun MonitorSection(app: MainActivity) {
     }
 }
 
+@Composable
+private fun VpnSection(app: MainActivity) {
+    var config by rememberSaveable { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("VPN WireGuard", fontWeight = FontWeight.SemiBold)
+                Text("Hanya aplikasi ini, aplikasi lain tetap biasa",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(app.vpnOn, { app.toggleVpn(it) })
+        }
+        Text(if (app.vpnSaved) "Config sudah tersimpan" else "Belum ada config",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(config, { config = it }, Modifier.fillMaxWidth().height(140.dp),
+            label = { Text("Tempel config WireGuard (.conf)") })
+        Button({ app.saveVpnConfig(config) }, Modifier.fillMaxWidth()) { Text("Simpan config") }
+        Text("Ambil config dari akun VPN-mu sendiri (mis. Proton VPN → WireGuard), " +
+            "lalu tempel di sini. Tanpa config, VPN tidak bisa nyala.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        app.vpnMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
@@ -391,6 +429,27 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     }
                 }
             }
+            item { SectionTitle("Tema tampilan akun") }
+            items(listOf(
+                "asli" to "Asli", "anime" to "Anime", "gelap" to "Gelap",
+                "neon" to "Neon", "pastel" to "Pastel", "warna" to "Warna-warni",
+            )) { (key, label) ->
+                val selected = app.webTheme == key
+                Surface(
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { app.setWebTheme(key) },
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        if (selected) Icon(Icons.Filled.Check, "Dipakai",
+                            tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            item { SectionTitle("VPN khusus MusClone") }
+            item { VpnSection(app) }
             item { SectionTitle("Keamanan") }
             item {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -406,7 +465,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.2 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.3 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -421,7 +480,6 @@ private fun HomeScreen(app: MainActivity) {
     var deleting by remember { mutableStateOf<Account?>(null) }
     var proxySetting by remember { mutableStateOf<Account?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
-    var topMenu by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -432,21 +490,6 @@ private fun HomeScreen(app: MainActivity) {
                     titleContentColor = MaterialTheme.colorScheme.onBackground),
                 title = { Text("MusClone", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.headlineSmall) },
-                actions = {
-                    IconButton({ app.togglePoolScreen(true) }) {
-                        Icon(painterResource(R.drawable.ic_globe), "Kolam Proxy") }
-                    Box {
-                        IconButton({ topMenu = true }) { Icon(Icons.Filled.MoreVert, "Menu") }
-                        DropdownMenu(topMenu, { topMenu = false }) {
-                            DropdownMenuItem({ Text("Kolam Proxy") },
-                                { topMenu = false; app.togglePoolScreen(true) })
-                            DropdownMenuItem({ Text("Pengaturan") },
-                                { topMenu = false; app.toggleSettings(true) })
-                            DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
-                                { topMenu = false; app.toggleLock() })
-                        }
-                    }
-                },
             )
         },
         bottomBar = { BottomTabs(app, "akun") { app.toggleSettings(true) } },
