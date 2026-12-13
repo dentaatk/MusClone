@@ -66,7 +66,7 @@ object Downloads {
     }
 
     fun begin(context: Context, rawName: String, mime: String): Session? = runCatching {
-        var name = rawName.replace(Regex("[\\/:*?\"<>|\p{Cntrl}]"), "_").trim().take(120)
+        var name = rawName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120)
         if (name.isBlank()) name = "download"
         var type = mime.takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
