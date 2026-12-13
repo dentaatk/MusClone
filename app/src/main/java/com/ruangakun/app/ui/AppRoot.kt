@@ -445,7 +445,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.5 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.6 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
