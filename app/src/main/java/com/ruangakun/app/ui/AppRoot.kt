@@ -238,6 +238,82 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
     }
 }
 
+
+@Composable
+private fun MonitorSection(app: MainActivity) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var ramUsed by remember { mutableStateOf(0L) }
+    var ramTotal by remember { mutableStateOf(0L) }
+    var storageFree by remember { mutableStateOf(0L) }
+    var storageTotal by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE)
+                as android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            ramTotal = info.totalMem; ramUsed = info.totalMem - info.availMem
+            val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+            storageTotal = stat.totalBytes; storageFree = stat.availableBytes
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+    fun gb(bytes: Long) = String.format("%.1f GB", bytes / 1_073_741_824.0)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle("Pemantau HP (langsung)")
+        listOf(
+            Triple("RAM dipakai", ramUsed, ramTotal),
+            Triple("Penyimpanan dipakai", storageTotal - storageFree, storageTotal),
+        ).forEach { (label, used, total) ->
+            Column {
+                Row {
+                    Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("${gb(used)} / ${gb(total)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { if (total > 0) used.toFloat() / total else 0f },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
+                )
+            }
+        }
+        Text("Penyimpanan bebas: ${gb(storageFree)}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle("Akun & proxy · ${app.accounts.size} akun")
+        if (app.accounts.isEmpty()) Text("Belum ada akun.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        app.accounts.forEach { account ->
+            val proxy = app.proxyOf(account.id)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(account.name)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(account.name, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    Text(when {
+                        proxy.enabled -> "Proxy nyala · ${proxy.host}:${proxy.port}"
+                        proxy.host.isNotBlank() -> "Proxy mati · ${proxy.host}:${proxy.port}"
+                        else -> "Tanpa proxy"
+                    }, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton({ app.open(account.id) }) { Text("Buka") }
+            }
+        }
+        Text("Sisa limit token tidak bisa dibaca dari luar halaman akun, jadi tidak ditampilkan. " +
+            "Ketuk Buka pada akun untuk melihat pemakaiannya di dalam.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(app::testAccountRoute, Modifier.fillMaxWidth(), enabled = !app.poolBusy) {
+            Text("Tes jalur akun")
+        }
+        app.poolMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        if (app.poolBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
@@ -256,6 +332,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
     ) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { MonitorSection(app) }
             item { SectionTitle("Tema tampilan") }
             items(ThemeOptions) { (key, label) ->
                 val selected = app.themeName == key
