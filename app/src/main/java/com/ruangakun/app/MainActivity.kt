@@ -63,6 +63,8 @@ class MainActivity : FragmentActivity() {
         private set
     var lockEnabled by mutableStateOf(false)
         private set
+    var themeName by mutableStateOf("hijau")
+        private set
     var sharedFiles by mutableStateOf(listOf<Uri>())
         private set
     var proxies by mutableStateOf(mapOf<String, ProxySettings>())
@@ -113,6 +115,7 @@ class MainActivity : FragmentActivity() {
         pool = store.loadPool()
         webshareKeys = store.webshareKeys
         lockEnabled = store.lockEnabled
+        themeName = store.themeName
         locked = lockEnabled
         applySecureFlag()
         Notifications.createChannel(this)
@@ -306,6 +309,8 @@ class MainActivity : FragmentActivity() {
         if (currentId == id) applyAccountProxy(reloadIfChanged = true)
         toast(if (next.enabled) "Proxy nyala: ${next.host}:${next.port}" else "Proxy mati")
     }
+
+    fun setTheme(name: String) { themeName = name; store.themeName = name }
 
     fun togglePoolScreen(show: Boolean) {
         showPool = show

@@ -133,6 +133,10 @@ class AccountStore(context: Context) {
 
     fun newAccount(name: String) = Account("acc-" + UUID.randomUUID(), name)
 
+    var themeName: String
+        get() = prefs.getString(KEY_THEME, "hijau") ?: "hijau"
+        set(value) = prefs.edit().putString(KEY_THEME, value).apply()
+
     var lockEnabled: Boolean
         get() = prefs.getBoolean(KEY_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_LOCK, value).apply()
@@ -185,6 +189,7 @@ class AccountStore(context: Context) {
     private companion object {
         const val KEY_LIST = "list"
         const val KEY_LOCK = "lock"
+        const val KEY_THEME = "theme"
         const val KEY_DELETE = "pending_deletion"
         const val KEY_PROXIES = "proxies"
         const val KEY_POOL = "pool"
