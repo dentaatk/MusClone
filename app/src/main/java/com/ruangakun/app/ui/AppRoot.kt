@@ -439,7 +439,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { app.setWebTheme(key) },
+                    modifier = Modifier.fillMaxWidth().clickable { app.applyWebTheme(key) },
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
@@ -678,7 +678,7 @@ private fun ProxyChoiceRow(label: String, selected: Boolean, enabled: Boolean = 
 private fun PoolPickList(app: MainActivity, selectedKey: String?, onPick: (ProxyPoolEntry) -> Unit) {
     if (app.pool.isEmpty()) {
         Text(
-            "Kolam proxy masih kosong. Isi dulu lewat tombol globe di beranda.",
+            "Kolam proxy masih kosong. Isi dulu lewat tab Kolam di bawah.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -851,6 +851,7 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
 private fun SessionScreen(app: MainActivity, account: Account) {
     val sessions = app.sessions ?: return
     var switching by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
 
     BackHandler { if (!sessions.goBack()) app.open(null) }
 
@@ -892,19 +893,30 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                         }
                     }
                 },
-                actions = {
-                    val proxyOn = app.proxyOf(account.id).enabled
-                    IconButton({ app.toggleProxy(account.id) }) {
-                        Icon(
-                            painterResource(R.drawable.ic_globe),
-                            if (proxyOn) "Matikan proxy" else "Nyalakan proxy",
-                            tint = if (proxyOn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f),
-                        )
-                    }
-                    IconButton(sessions::reload) { Icon(Icons.Filled.Refresh, "Muat ulang") }
-                },
             )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBarItem(false, { app.open(null) },
+                    icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
+                val proxyOn = app.proxyOf(account.id).enabled
+                NavigationBarItem(proxyOn, { app.toggleProxy(account.id) },
+                    icon = { Icon(painterResource(R.drawable.ic_globe), null) },
+                    label = { Text(if (proxyOn) "Proxy ON" else "Proxy") })
+                NavigationBarItem(false, sessions::reload,
+                    icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") })
+                NavigationBarItem(false, { menu = true },
+                    icon = { Icon(Icons.Filled.MoreVert, null) }, label = { Text("Menu") })
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Kolam Proxy") },
+                        { menu = false; app.togglePoolScreen(true) })
+                    DropdownMenuItem({ Text("Pengaturan") },
+                        { menu = false; app.toggleSettings(true) })
+                    DropdownMenuItem(
+                        { Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
+                        { menu = false; app.toggleLock() })
+                }
+            }
         },
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
@@ -989,7 +1001,7 @@ private fun PoolScreen(app: MainActivity) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        "Proxy di kolam dipakai tombol globe di layar akun. " +
+                        "Proxy di kolam dipakai tombol Proxy di bawah layar akun. " +
                             "Akun yang belum punya proxy mengambil yang tercepat hasil tes.",
                         Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodyMedium,

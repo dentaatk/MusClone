@@ -345,7 +345,7 @@ class MainActivity : FragmentActivity() {
 
     fun setTheme(name: String) { themeName = name; store.themeName = name }
 
-    fun setWebTheme(name: String) {
+    fun applyWebTheme(name: String) {
         webTheme = name; store.webTheme = name; sessions?.webTheme = name
     }
 
