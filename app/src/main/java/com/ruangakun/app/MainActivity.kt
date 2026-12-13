@@ -75,11 +75,15 @@ class MainActivity : FragmentActivity() {
         private set
     var showPool by mutableStateOf(false)
         private set
+    var showSettings by mutableStateOf(false)
+        private set
     var poolBusy by mutableStateOf(false)
         private set
     var poolMessage by mutableStateOf<String?>(null)
         private set
     var usage by mutableStateOf(mapOf<String, com.ruangakun.app.data.UsageInfo>())
+        private set
+    var proxyQuota by mutableStateOf<String?>(null)
         private set
 
     private var resumed = false
@@ -203,10 +207,11 @@ class MainActivity : FragmentActivity() {
     fun refreshUsage(id: String) {
         sessions?.readUsage(id) { text ->
             if (text.isNullOrBlank()) return@readUsage
-            val pct = Regex("""(\d{1,3})\s*%\s*used""", RegexOption.IGNORE_CASE)
+            val pct = Regex("""(\d{1,3})\s*%\s*(?:used|digunakan)""", RegexOption.IGNORE_CASE)
                 .find(text)?.groupValues?.get(1)?.toIntOrNull() ?: return@readUsage
             if (pct !in 0..100) return@readUsage
-            val reset = Regex("""resets?[^\n]{0,60}""", RegexOption.IGNORE_CASE)
+            val reset = Regex(
+                """(?:resets?|diatur ulang|reset)[^\n]{0,60}""", RegexOption.IGNORE_CASE)
                 .find(text)?.value?.trim().orEmpty()
             val info = com.ruangakun.app.data.UsageInfo(pct, reset, System.currentTimeMillis())
             if (usage[id]?.percentUsed != pct || usage[id]?.resetText != reset) {
@@ -333,9 +338,11 @@ class MainActivity : FragmentActivity() {
     fun setTheme(name: String) { themeName = name; store.themeName = name }
 
     fun togglePoolScreen(show: Boolean) {
-        showPool = show
+        showPool = show; if (show) showSettings = false
         if (show) poolMessage = null
     }
+
+    fun toggleSettings(show: Boolean) { showSettings = show; if (show) showPool = false }
 
     fun addWebshareKey(key: String) {
         val clean = key.trim()
@@ -347,6 +354,15 @@ class MainActivity : FragmentActivity() {
     fun removeWebshareKey(key: String) {
         webshareKeys = webshareKeys - key
         store.webshareKeys = webshareKeys
+    }
+
+    /** Baca sisa kuota bandwidth Webshare dari API key tersimpan. */
+    fun refreshProxyQuota() {
+        val keys = webshareKeys
+        io.execute {
+            val text = runCatching { ProxyTools.fetchWebshareQuotas(keys) }.getOrNull()
+            runOnUiThread { proxyQuota = text ?: "Kuota proxy: belum terbaca" }
+        }
     }
 
     fun fetchWebshare(usOnly: Boolean) {

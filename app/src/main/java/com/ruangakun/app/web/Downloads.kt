@@ -21,9 +21,12 @@ object Downloads {
         mime: String?,
     ): Boolean = runCatching {
         val name = URLUtil.guessFileName(url, disposition, mime)
+        val type = mime?.takeIf { it.isNotBlank() }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                name.substringAfterLast('.', "").lowercase())
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(name)
-            .setMimeType(mime)
+            .setMimeType(type)
             .addRequestHeader("User-Agent", userAgent)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
@@ -33,12 +36,20 @@ object Downloads {
 
     /** Simpan isi file ke folder Downloads lewat MediaStore. */
     fun save(context: Context, rawName: String, mime: String, bytes: ByteArray): Boolean {
-        val type = mime.ifBlank { "application/octet-stream" }
         var name = rawName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim().take(120)
         if (name.isBlank()) name = "download"
+        // Blob sering tanpa mime jelas: tebak dari ekstensi; video tanpa
+        // ekstensi diberi .mp4 supaya galeri mengenalinya sebagai video.
+        var type = mime.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(
+                name.substringAfterLast('.', "").lowercase())
+            ?: "application/octet-stream"
         if (!name.contains('.')) {
-            MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.let { name += ".$it" }
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
+                ?: if (type.startsWith("video/")) "mp4" else null
+            if (ext != null) name += ".$ext"
         }
+        if (type == "application/octet-stream" && name.endsWith(".mp4", true)) type = "video/mp4"
         val resolver = context.contentResolver
         var target: Uri? = null
         return runCatching {
@@ -46,6 +57,9 @@ object Downloads {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, type)
                 put(MediaStore.Downloads.IS_PENDING, 1)
+                // Jalur publik eksplisit: file benar-benar di folder Download,
+                // bukan koleksi tersembunyi aplikasi, jadi ketemu di galeri/file manager.
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
             }
             val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
             target = uri

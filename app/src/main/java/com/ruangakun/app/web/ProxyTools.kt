@@ -113,6 +113,59 @@ object ProxyTools {
         )
     }
 
+
+    /**
+     * Sisa kuota bandwidth Webshare satu API key, dibaca dari API resmi:
+     * batas dari subscription/plan (bandwidth_limit GB, 0 = tanpa batas),
+     * terpakai dari stats/aggregate (bandwidth_total byte).
+     * Null kalau tidak terbaca — pemanggil menampilkan "belum terbaca",
+     * tidak mengarang angka. Kredensial tidak pernah ikut ditampilkan.
+     */
+    fun fetchWebshareQuota(apiKey: String): String? = runCatching {
+        val key = apiKey.trim(); if (key.isEmpty()) return null
+        fun get(path: String): JSONObject {
+            val conn = (URL("https://proxy.webshare.io/api/v2/$path")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 15_000; readTimeout = 20_000
+                setRequestProperty("Authorization", "Token $key")
+                setRequestProperty("Accept", "application/json")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) { conn.disconnect(); error("HTTP $code") }
+            val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            conn.disconnect(); return JSONObject(body)
+        }
+        val plans = get("subscription/plan/").optJSONArray("results") ?: return null
+        var limitGb = 0.0; var unlimited = false; var found = false
+        for (i in 0 until plans.length()) {
+            val plan = plans.optJSONObject(i) ?: continue
+            if (plan.optString("status") != "active") continue
+            found = true
+            val limit = plan.optDouble("bandwidth_limit", -1.0)
+            if (limit == 0.0) unlimited = true else if (limit > 0) limitGb += limit
+        }
+        if (!found) return null
+        if (unlimited) return "tanpa batas"
+        if (limitGb <= 0) return null
+        val usedBytes = get("stats/aggregate/").optLong("bandwidth_total", -1L)
+        if (usedBytes < 0) return null
+        val usedGb = usedBytes / 1_000_000_000.0
+        val leftGb = (limitGb - usedGb).coerceAtLeast(0.0)
+        fun gb(v: Double) = if (v >= 10) String.format("%.0f", v) else String.format("%.2f", v)
+        "sisa ${gb(leftGb)} dari ${gb(limitGb)} GB"
+    }.getOrNull()
+
+    /** Kuota semua key tersimpan, satu baris per key tanpa kredensial. */
+    fun fetchWebshareQuotas(apiKeys: List<String>): String {
+        val keys = apiKeys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (keys.isEmpty()) return "Kuota proxy: belum ada API key Webshare."
+        return keys.mapIndexed { i, key ->
+            val q = fetchWebshareQuota(key)
+            "Kuota proxy" + (if (keys.size > 1) " #${i + 1}" else "") +
+                ": " + (q ?: "belum terbaca")
+        }.joinToString("\n")
+    }
+
     /**
      * Tes kecepatan semua proxy kolam secara paralel (maks 6 bersamaan).
      * Yang diukur: waktu konek ke proxy + CONNECT ke ipapi.co:443

@@ -95,7 +95,7 @@ private fun AppTheme(name: String, content: @Composable () -> Unit) {
 
 @Composable
 fun AppRoot(app: MainActivity) = AppTheme(app.themeName) {
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         val current = app.accounts.firstOrNull { it.id == app.currentId }
         when {
             app.locked -> Message("Aplikasi terkunci", "Buka kunci", app::unlock)
@@ -103,6 +103,7 @@ fun AppRoot(app: MainActivity) = AppTheme(app.themeName) {
                 "WebView di HP ini belum mendukung banyak profil. Perbarui \"Android System WebView\" dan Chrome dari Play Store, lalu buka lagi.",
             )
             app.showPool -> PoolScreen(app)
+            app.showSettings -> SettingsScreen(app) { app.toggleSettings(false) }
             current == null -> HomeScreen(app)
             else -> SessionScreen(app, current)
         }
@@ -228,9 +229,11 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        NavigationBarItem(selected == "akun", { app.togglePoolScreen(false) },
+        NavigationBarItem(selected == "akun",
+            { app.toggleSettings(false); app.togglePoolScreen(false) },
             icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
-        NavigationBarItem(selected == "kolam", { app.togglePoolScreen(true) },
+        NavigationBarItem(selected == "kolam",
+            { app.toggleSettings(false); app.togglePoolScreen(true) },
             icon = { Icon(painterResource(R.drawable.ic_globe), null) }, label = { Text("Kolam") },
             colors = NavigationBarItemDefaults.colors())
         NavigationBarItem(selected == "atur", onSettings,
@@ -238,6 +241,40 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
     }
 }
 
+
+
+/** RAM + CPU HP live. CPU dari /proc/stat; kalau Android menolak, jujur belum terbaca. */
+@Composable
+private fun PhoneLiveStrip() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var ramText by remember { mutableStateOf("RAM HP: membaca…") }
+    var cpuText by remember { mutableStateOf("CPU HP: membaca…") }
+    LaunchedEffect(Unit) {
+        var prevTotal = -1L; var prevIdle = -1L
+        while (true) {
+            val am = context.getSystemService(android.content.Context.ACTIVITY_SERVICE)
+                as android.app.ActivityManager
+            val info = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(info)
+            fun gb(b: Long) = String.format("%.1f", b / 1_073_741_824.0)
+            ramText = "RAM HP ${gb(info.totalMem - info.availMem)}/${gb(info.totalMem)} GB"
+            val cpu = runCatching {
+                val parts = java.io.File("/proc/stat").readLines().first()
+                    .split(Regex("\\s+")).drop(1).map { it.toLong() }
+                val idle = parts[3] + parts.getOrElse(4) { 0L }
+                val total = parts.sum()
+                val pct = if (prevTotal >= 0 && total > prevTotal)
+                    (100.0 * (1.0 - (idle - prevIdle).toDouble() / (total - prevTotal))) else null
+                prevTotal = total; prevIdle = idle; pct
+            }.getOrNull()
+            cpuText = if (cpu == null) "CPU HP: belum terbaca"
+                else "CPU HP ${cpu.toInt().coerceIn(0, 100)}%"
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+    Text("$ramText · $cpuText", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
 
 @Composable
 private fun MonitorSection(app: MainActivity) {
@@ -262,6 +299,7 @@ private fun MonitorSection(app: MainActivity) {
     fun gb(bytes: Long) = String.format("%.1f GB", bytes / 1_073_741_824.0)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle("HP")
+        PhoneLiveStrip()
         listOf(
             Triple("RAM", ramUsed, ramTotal),
             Triple("Storage", storageTotal - storageFree, storageTotal),
@@ -281,6 +319,9 @@ private fun MonitorSection(app: MainActivity) {
         }
         Text("Bebas: ${gb(storageFree)}",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        LaunchedEffect(Unit) { app.refreshProxyQuota() }
+        Text(app.proxyQuota ?: "Kuota proxy: membaca…",
+            color = MaterialTheme.colorScheme.primary)
         SectionTitle("Akun · ${app.accounts.size}")
         if (app.accounts.isEmpty()) Text("Belum ada akun.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -334,6 +375,7 @@ private fun MonitorSection(app: MainActivity) {
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
     BackHandler { onBack() }
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -343,7 +385,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                 title = { Text("Pengaturan", fontWeight = FontWeight.Bold) },
             )
         },
-        bottomBar = { BottomTabs(app, "atur", {}) },
+        bottomBar = { BottomTabs(app, "atur") { app.toggleSettings(true) } },
     ) { padding ->
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -383,7 +425,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("v1.0 · ${app.accounts.size} akun · ${app.pool.size} proxy",
+                Text("v1.1 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -397,13 +439,11 @@ private fun HomeScreen(app: MainActivity) {
     var renaming by remember { mutableStateOf<Account?>(null) }
     var deleting by remember { mutableStateOf<Account?>(null) }
     var proxySetting by remember { mutableStateOf<Account?>(null) }
-    var showSettings by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var topMenu by remember { mutableStateOf(false) }
 
-    if (showSettings) { SettingsScreen(app) { showSettings = false }; return }
-
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -420,7 +460,7 @@ private fun HomeScreen(app: MainActivity) {
                             DropdownMenuItem({ Text("Kolam Proxy") },
                                 { topMenu = false; app.togglePoolScreen(true) })
                             DropdownMenuItem({ Text("Pengaturan") },
-                                { topMenu = false; showSettings = true })
+                                { topMenu = false; app.toggleSettings(true) })
                             DropdownMenuItem({ Text(if (app.lockEnabled) "Matikan kunci" else "Aktifkan kunci") },
                                 { topMenu = false; app.toggleLock() })
                         }
@@ -428,7 +468,7 @@ private fun HomeScreen(app: MainActivity) {
                 },
             )
         },
-        bottomBar = { BottomTabs(app, "akun") { showSettings = true } },
+        bottomBar = { BottomTabs(app, "akun") { app.toggleSettings(true) } },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { adding = true },
@@ -451,6 +491,7 @@ private fun HomeScreen(app: MainActivity) {
                     BasicTextFieldSafe(query) { query = it }
                 }
             }
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 2.dp)) { PhoneLiveStrip() }
             val shown = app.accounts.filter { it.name.contains(query, ignoreCase = true) }
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -493,6 +534,23 @@ private fun HomeScreen(app: MainActivity) {
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val u = app.usage[account.id]
+                                if (u != null) {
+                                    Text("Limit ${u.percentUsed}% terpakai" +
+                                        if (u.resetText.isNotBlank()) " · ${u.resetText}" else "",
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary)
+                                    LinearProgressIndicator(
+                                        progress = { u.percentUsed / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp)
+                                            .clip(RoundedCornerShape(50)))
+                                } else {
+                                    Text("Limit: buka akun → Usage sekali",
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(if (proxy.enabled) "ON" else "OFF",
@@ -793,6 +851,7 @@ private fun SessionScreen(app: MainActivity, account: Account) {
     BackHandler { if (!sessions.goBack()) app.open(null) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -896,6 +955,7 @@ private fun PoolScreen(app: MainActivity) {
     BackHandler { app.togglePoolScreen(false) }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -910,7 +970,7 @@ private fun PoolScreen(app: MainActivity) {
                 title = { Text("Kolam Proxy", fontWeight = FontWeight.Bold) },
             )
         },
-        bottomBar = { BottomTabs(app, "kolam") { app.togglePoolScreen(false) } },
+        bottomBar = { BottomTabs(app, "kolam") { app.toggleSettings(true) } },
     ) { padding ->
         LazyColumn(
             Modifier.padding(padding).fillMaxSize(),
@@ -938,6 +998,11 @@ private fun PoolScreen(app: MainActivity) {
             if (app.poolBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
 
             item { SectionTitle("Webshare") }
+            item {
+                LaunchedEffect(Unit) { app.refreshProxyQuota() }
+                Text(app.proxyQuota ?: "Kuota proxy: membaca…",
+                    color = MaterialTheme.colorScheme.primary)
+            }
             items(app.webshareKeys) { key ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

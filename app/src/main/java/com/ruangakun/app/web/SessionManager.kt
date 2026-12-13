@@ -84,7 +84,9 @@ class SessionManager(
         val host = runCatching { Uri.parse(view.url ?: "").host }.getOrNull() ?: ""
         if (host != "muse.ai" && !host.endsWith(".muse.ai")) return onResult(null)
         val js = "(function(){var t=(document.body&&document.body.innerText)||'';" +
-            "var i=t.search(/weekly limit/i);if(i<0)i=t.search(/%\\s*used/i);" +
+            "var i=t.search(/weekly limit|batas mingguan/i);" +
+            "if(i<0)i=t.search(/%\\s*(used|digunakan)/i);" +
+            "if(i<0)i=t.search(/paket gratis|free plan/i);" +
             "if(i<0)return '';return t.slice(Math.max(0,i-80),i+300);})()"
         view.evaluateJavascript(js) { raw ->
             val text = runCatching {
@@ -255,7 +257,10 @@ class SessionManager(
                         val bytes = Base64.decode(json.getString("data"), Base64.DEFAULT)
                         Downloads.save(app, json.optString("name"), json.optString("mime"), bytes)
                     }.getOrDefault(false)
-                    activity.runOnUiThread { toast(if (ok) "Tersimpan di Downloads" else "Download gagal") }
+                    val name = json.optString("name").ifBlank { "file" }
+                    activity.runOnUiThread {
+                        toast(if (ok) "Selesai: $name tersimpan di Download" else "Download gagal")
+                    }
                 }
             }
         }
