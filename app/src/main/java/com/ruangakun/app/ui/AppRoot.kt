@@ -76,8 +76,8 @@ private val ThemeLight = lightColorScheme(
     error=Color(0xFFB3261E), onError=Color.White,
 )
 val ThemeOptions = listOf(
-    "hijau" to "Gelap Hijau", "biru" to "Gelap Biru",
-    "ungu" to "Gelap Ungu", "terang" to "Terang",
+    "hijau" to "Hijau", "biru" to "Biru",
+    "ungu" to "Ungu", "terang" to "Terang",
 )
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
@@ -260,10 +260,10 @@ private fun MonitorSection(app: MainActivity) {
     }
     fun gb(bytes: Long) = String.format("%.1f GB", bytes / 1_073_741_824.0)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("Pemantau HP (langsung)")
+        SectionTitle("HP")
         listOf(
-            Triple("RAM dipakai", ramUsed, ramTotal),
-            Triple("Penyimpanan dipakai", storageTotal - storageFree, storageTotal),
+            Triple("RAM", ramUsed, ramTotal),
+            Triple("Storage", storageTotal - storageFree, storageTotal),
         ).forEach { (label, used, total) ->
             Column {
                 Row {
@@ -278,9 +278,9 @@ private fun MonitorSection(app: MainActivity) {
                 )
             }
         }
-        Text("Penyimpanan bebas: ${gb(storageFree)}",
+        Text("Bebas: ${gb(storageFree)}",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        SectionTitle("Akun & proxy · ${app.accounts.size} akun")
+        SectionTitle("Akun · ${app.accounts.size}")
         if (app.accounts.isEmpty()) Text("Belum ada akun.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         app.accounts.forEach { account ->
@@ -302,12 +302,11 @@ private fun MonitorSection(app: MainActivity) {
                 TextButton({ app.open(account.id) }) { Text("Buka") }
             }
         }
-        Text("Sisa limit token tidak bisa dibaca dari luar halaman akun, jadi tidak ditampilkan. " +
-            "Ketuk Buka pada akun untuk melihat pemakaiannya di dalam.",
+        Text("Limit token: cek di dalam akun (Buka).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(app::testAccountRoute, Modifier.fillMaxWidth(), enabled = !app.poolBusy) {
-            Text("Tes jalur akun")
+            Text("Tes jalur")
         }
         app.poolMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         if (app.poolBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -333,7 +332,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { MonitorSection(app) }
-            item { SectionTitle("Tema tampilan") }
+            item { SectionTitle("Tema") }
             items(ThemeOptions) { (key, label) ->
                 val selected = app.themeName == key
                 Surface(
@@ -359,7 +358,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Kunci aplikasi", fontWeight = FontWeight.SemiBold)
-                        Text("Minta sidik jari / PIN saat aplikasi dibuka",
+                        Text("Sidik jari / PIN",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -368,7 +367,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             }
             item { SectionTitle("Tentang") }
             item {
-                Text("MusClone v1.0 · ${app.accounts.size} akun · ${app.pool.size} proxy di kolam",
+                Text("v1.0 · ${app.accounts.size} akun · ${app.pool.size} proxy",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -440,7 +439,7 @@ private fun HomeScreen(app: MainActivity) {
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(if (app.accounts.isEmpty())
-                        "Belum ada akun.\nKetuk tombol + untuk mulai."
+                        "Belum ada akun. Ketuk +."
                         else "Tidak ada akun bernama \"$query\".",
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -473,7 +472,7 @@ private fun HomeScreen(app: MainActivity) {
                                     when {
                                         proxy.enabled -> "Proxy nyala · ${proxy.host}:${proxy.port}"
                                         proxy.host.isNotBlank() -> "Proxy mati · ${proxy.host}:${proxy.port}"
-                                        else -> "Tanpa proxy · ketuk untuk membuka"
+                                        else -> "Tanpa proxy"
                                     },
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1002,7 +1001,7 @@ private fun PoolScreen(app: MainActivity) {
                     app::testAccountRoute,
                     Modifier.fillMaxWidth(),
                     enabled = !app.poolBusy,
-                ) { Text("Tes jalur akun") }
+                ) { Text("Tes jalur") }
             }
             item { SectionTitle("Isi kolam · ${app.pool.size} proxy") }
             items(app.pool, key = { "${it.host}:${it.port}:${it.username}" }) { entry ->
