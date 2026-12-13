@@ -17,6 +17,7 @@ android {
         targetSdk = 35
         versionCode = 27
         versionName = "1.3"
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     signingConfigs {
