@@ -100,16 +100,15 @@ class SessionManager(
         // gambar tema kelihatan; panel di atasnya opasitas 80% biar teks
         // Muse tetap terbaca. Tanpa garis bingkai aksen.
         val bg = if (img != null)
-            "linear-gradient(rgba(6,8,16,.20),rgba(6,8,16,.20)),url($img) center/cover fixed"
+            "linear-gradient(rgba(6,8,16,.20),rgba(6,8,16,.20)),url("$img") center/cover fixed"
             else "linear-gradient(160deg,#0b1026,#17112b)"
         val css = """
             html,body{background:$bg!important;background-attachment:fixed!important}
-            body>div,#__next,#root{background-color:transparent!important}
-            main,header,nav,aside,section,article,footer,form{
-              background-color:rgba(10,12,22,.80)!important;
-              backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-            textarea,input,[contenteditable="true"]{
-              background-color:rgba(10,12,22,.80)!important;color:#fff!important;
+            body>div,#__next,#root,main,header,nav,aside,section,article,footer{
+              background-color:transparent!important;background-image:none!important}
+            body div:not([role="button"]){background-color:transparent!important}
+            form,textarea,input,[contenteditable="true"]{
+              background-color:rgba(10,12,22,.45)!important;color:#fff!important;
               border:none!important;outline:none!important}
             ::selection{background:${accent}55}
             *{scrollbar-color:$accent transparent}
@@ -205,7 +204,7 @@ class SessionManager(
         WebViewCompat.addDocumentStartJavaScript(view, WebScripts.DOCUMENT_START, BRIDGE_ORIGINS)
 
         view.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(v: WebView, url: String?) { applyWebTheme(v) }
+            override fun onPageFinished(v: WebView, url: String?) { applyWebTheme(v); v.postDelayed({ applyWebTheme(v) }, 900); v.postDelayed({ applyWebTheme(v) }, 2500) }
 
             override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url

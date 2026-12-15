@@ -927,7 +927,6 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
 /** Deretan kartu akun yang bisa digeser di atas WebView; ketuk = pindah akun. */
 @Composable
 private fun AccountSlideCards(app: MainActivity, current: Account) {
-    if (app.accounts.size < 2) return
     val state = rememberLazyListState()
     val activeIndex = app.accounts.indexOfFirst { it.id == current.id }
     LaunchedEffect(current.id) {
@@ -935,16 +934,16 @@ private fun AccountSlideCards(app: MainActivity, current: Account) {
     }
     LazyRow(
         state = state,
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(app.accounts, key = { it.id }) { account ->
             val active = account.id == current.id
             val proxy = app.proxyOf(account.id)
             TextBlock(
-                Modifier.width(104.dp).clickable { if (!active) app.open(account.id) },
-                RoundedCornerShape(18.dp),
+                Modifier.width(84.dp).clickable { if (!active) app.open(account.id) },
+                RoundedCornerShape(14.dp),
                 border = androidx.compose.foundation.BorderStroke(
                     if (active) 2.dp else 1.dp,
                     if (active) MaterialTheme.colorScheme.primary
@@ -952,11 +951,11 @@ private fun AccountSlideCards(app: MainActivity, current: Account) {
                 ),
             ) {
                 Column(
-                    Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    ProxyGlobe(proxy.enabled, 30.dp)
+                    ProxyGlobe(proxy.enabled, 22.dp)
                     Text(
                         account.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelMedium,
@@ -964,7 +963,7 @@ private fun AccountSlideCards(app: MainActivity, current: Account) {
                         textAlign = TextAlign.Center,
                     )
                     if (active) StatusChip("AKTIF", ProxyGreen, Color.White)
-                    else Spacer(Modifier.height(22.dp))
+                    else Spacer(Modifier.height(24.dp))
                 }
             }
         }
@@ -975,48 +974,12 @@ private fun AccountSlideCards(app: MainActivity, current: Account) {
 @Composable
 private fun SessionScreen(app: MainActivity, account: Account) {
     val sessions = app.sessions ?: return
-    var switching by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
 
     BackHandler { if (!sessions.goBack()) app.open(null) }
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = LocalTextBlock.current.block,
-                    titleContentColor = LocalTextBlock.current.text,
-                    navigationIconContentColor = LocalTextBlock.current.text,
-                    actionIconContentColor = LocalTextBlock.current.text,
-                ),
-                navigationIcon = {
-                    IconButton({ app.open(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Daftar akun") }
-                },
-                title = {
-                    Row(
-                        Modifier.clickable { switching = true }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Avatar(account.name)
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    account.name, Modifier.weight(1f, fill = false),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Icon(Icons.Filled.ArrowDropDown, "Ganti akun")
-                            }
-                            val proxy = app.proxyOf(account.id)
-                            ProxyStatusRow(proxy.enabled, proxy.host.isNotBlank(),
-                                if (proxy.enabled) "${proxy.host}:${proxy.port}" else "", small = true)
-                        }
-                    }
-                },
-            )
-        },
+        topBar = { AccountSlideCards(app, account) },
         bottomBar = {
             val c = LocalTextBlock.current
             val itemColors = NavigationBarItemDefaults.colors(
@@ -1046,7 +1009,6 @@ private fun SessionScreen(app: MainActivity, account: Account) {
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             SharedBanner(app)
-            AccountSlideCards(app, account)
             // WebView full-bleed tanpa garis bingkai; latarnya transparan
             // (CSS SessionManager) supaya gambar tema kelihatan tembus.
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -1061,33 +1023,6 @@ private fun SessionScreen(app: MainActivity, account: Account) {
         }
     }
 
-    if (switching) {
-        ModalBottomSheet({ switching = false }) {
-            Column(Modifier.navigationBarsPadding()) {
-                Text(
-                    "Ganti akun", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                )
-                LazyColumn(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                items(app.accounts, key = { it.id }) {
-                    ListItem(
-                        modifier = Modifier.clickable { switching = false; app.open(it.id) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = { Avatar(it.name) },
-                        headlineContent = { Text(it.name) },
-                        trailingContent = {
-                            if (it.id == account.id) StatusChip(
-                                "Aktif",
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        },
-                    )
-                }
-                }
-            }
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
