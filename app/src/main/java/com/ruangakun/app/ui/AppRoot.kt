@@ -214,13 +214,13 @@ fun AppRoot(app: MainActivity) = AppTheme(app.themeName, app.webTheme) {
         }
     }
     val r = remote
-    if (r != null && !tutup && (r.versionCode > 33 || r.pengumuman.isNotBlank())) {
+    if (r != null && !tutup && (r.versionCode > 34 || r.pengumuman.isNotBlank())) {
         AlertDialog(
             onDismissRequest = { tutup = true },
-            title = { Text(if (r.versionCode > 33) "Update MusClone ${r.versionName}" else "Info") },
+            title = { Text(if (r.versionCode > 34) "Update MusClone ${r.versionName}" else "Info") },
             text = { Text(listOf(r.pesan, r.pengumuman).filter { it.isNotBlank() }.joinToString("\n")) },
             confirmButton = {
-                if (r.versionCode > 33 && r.apkUrl.isNotBlank()) Button(onClick = {
+                if (r.versionCode > 34 && r.apkUrl.isNotBlank()) Button(onClick = {
                     app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.apkUrl)))
                     tutup = true
                 }) { Text(r.teksTombol) }
@@ -588,6 +588,7 @@ private fun HomeScreen(app: MainActivity) {
     var renaming by remember { mutableStateOf<Account?>(null) }
     var deleting by remember { mutableStateOf<Account?>(null) }
     var proxySetting by remember { mutableStateOf<Account?>(null) }
+    var copyingCookie by remember { mutableStateOf<Account?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
@@ -674,6 +675,7 @@ private fun HomeScreen(app: MainActivity) {
                                         IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Opsi akun") }
                                         DropdownMenu(menu, { menu = false }) {
                                             DropdownMenuItem({ Text("Setting proxy") }, { menu = false; proxySetting = account })
+                                            DropdownMenuItem({ Text("Salin cookie") }, { menu = false; copyingCookie = account })
                                             DropdownMenuItem({ Text("Ubah nama") }, { menu = false; renaming = account })
                                             DropdownMenuItem({ Text("Hapus") }, { menu = false; deleting = account })
                                         }
@@ -704,6 +706,15 @@ private fun HomeScreen(app: MainActivity) {
         NameDialog("Ubah nama", account.name, { renaming = null }) {
             renaming = null; app.renameAccount(account.id, it)
         }
+    }
+    copyingCookie?.let { account ->
+        AlertDialog(
+            onDismissRequest = { copyingCookie = null },
+            title = { Text("Salin cookie ${account.name}?") },
+            text = { Text("Cookie ini kunci login akunmu. Siapa pun yang punya bisa masuk sebagai kamu. Tempel hanya ke aplikasi milikmu sendiri, jangan dikirim ke orang lain.") },
+            confirmButton = { TextButton({ copyingCookie = null; app.copyCookie(account.id) }) { Text("Salin") } },
+            dismissButton = { TextButton({ copyingCookie = null }) { Text("Batal") } },
+        )
     }
     deleting?.let { account ->
         AlertDialog(

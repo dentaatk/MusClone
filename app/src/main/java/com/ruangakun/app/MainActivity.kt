@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.WindowManager
@@ -267,6 +268,22 @@ class MainActivity : FragmentActivity() {
         store.savePool(pool)
         assignPoolProxy(id, entries.first())
         return true
+    }
+
+    /** Salin cookie login akun ini ke clipboard (format header, siap tempel). */
+    fun copyCookie(id: String) {
+        val cookie = sessions?.cookieFor(id)
+        if (cookie.isNullOrBlank()) {
+            toast("Cookie kosong. Buka akun ini dan login dulu.")
+            return
+        }
+        val clip = ClipData.newPlainText("Cookie Muse", cookie)
+        // Tandai sensitif supaya Android 13+ tidak menampilkan isinya di pratinjau clipboard.
+        clip.description.extras = PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        toast("Cookie tersalin. Jangan disebar, ini kunci akunmu.")
     }
 
     fun renameAccount(id: String, name: String) =

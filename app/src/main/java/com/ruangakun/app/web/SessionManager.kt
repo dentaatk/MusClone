@@ -87,6 +87,37 @@ class SessionManager(
         live.values.forEach { WebViewCompat.getProfile(it).cookieManager.flush() }
     }
 
+    /**
+     * Cookie login akun ini dalam format header "a=1; b=2" (siap tempel
+     * ke impor cookie MusGosip). Profil diambil dari WebView yang hidup,
+     * atau dari profil tersimpan kalau akun belum dibuka sesi ini.
+     * Null kalau belum ada cookie (belum login).
+     */
+    fun cookieFor(id: String): String? {
+        val profile = live[id]?.let { WebViewCompat.getProfile(it) }
+            ?: runCatching { ProfileStore.getInstance().getOrCreateProfile(id) }.getOrNull()
+            ?: return null
+        val manager = profile.cookieManager
+        manager.flush()
+        val urls = listOf(
+            HOME_URL, "https://www.muse.ai",
+            "https://meta.com", "https://www.meta.com",
+            "https://facebook.com", "https://www.facebook.com",
+            "https://instagram.com", "https://www.instagram.com",
+        )
+        // Satu nama cookie cukup sekali; yang pertama (muse.ai) menang.
+        val pairs = LinkedHashMap<String, String>()
+        for (url in urls) {
+            val header = runCatching { manager.getCookie(url) }.getOrNull() ?: continue
+            for (part in header.split(';')) {
+                val pair = part.trim()
+                val eq = pair.indexOf('=')
+                if (eq > 0) pairs.putIfAbsent(pair.substring(0, eq).trim(), pair)
+            }
+        }
+        return pairs.values.joinToString("; ").ifBlank { null }
+    }
+
     /** Logout dan buang data akun. Mengembalikan false kalau profil baru bisa dihapus nanti. */
     fun delete(id: String): Boolean {
         live[id]?.let { view ->
