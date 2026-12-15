@@ -5,7 +5,7 @@ on:
       version:
         description: "Versi release (mis. v1.6)"
         required: true
-        default: "v1.6"
+        default: "v1.0"
         type: string
   push:
     branches: [main]
@@ -29,6 +29,8 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'musclone' }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
         run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          for f in ci/bg/*.jpg.b64; do base64 -d "$f" > "app/src/main/res/drawable-nodpi/$(basename "$f" .b64)"; done
           base64 -d ci/keystore.b64 > "$RUNNER_TEMP/app.keystore"
           KEYSTORE_FILE="$RUNNER_TEMP/app.keystore" gradle assembleRelease -x lintVitalRelease
       - uses: actions/upload-artifact@v4
@@ -38,7 +40,7 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version || 'v1.6' }}
+          VERSION: ${{ inputs.version || 'v1.0' }}
         run: |
           APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
           cp "$APK" "MusClone-$VERSION.apk"
