@@ -59,6 +59,8 @@ class MainActivity : FragmentActivity() {
         private set
     var currentId by mutableStateOf<String?>(null)
         private set
+    var lastOpenedId by mutableStateOf<String?>(null)
+        private set
     var locked by mutableStateOf(false)
         private set
     var lockEnabled by mutableStateOf(false)
@@ -128,7 +130,7 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannel(this)
 
         if (SessionManager.isSupported()) {
-            sessions = SessionManager(this, ::onReplyDone, ::chooseFile).also { manager -> manager.webTheme = webTheme
+            sessions = SessionManager(this, ::onReplyDone, ::chooseFile).also { manager -> manager.webTheme = themeName
                 store.pendingDeletion = store.pendingDeletion.filterNot(manager::deleteProfile).toSet()
             }
         }
@@ -196,6 +198,7 @@ class MainActivity : FragmentActivity() {
 
     fun open(id: String?) {
         currentId = id?.takeIf { wanted -> accounts.any { it.id == wanted } }
+        if (currentId != null) lastOpenedId = currentId
         applyAccountProxy(reloadIfChanged = true)
         currentId?.let {
             Notifications.cancel(this, it)
@@ -317,7 +320,7 @@ class MainActivity : FragmentActivity() {
         toast(if (next.enabled) "Proxy nyala: ${next.host}:${next.port}" else "Proxy mati")
     }
 
-    fun setTheme(name: String) { themeName = name; store.themeName = name }
+    fun setTheme(name: String) { themeName = name; store.themeName = name; sessions?.webTheme = name }
 
     fun applyWebTheme(name: String) {
         webTheme = name; store.webTheme = name; sessions?.webTheme = name

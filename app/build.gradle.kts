@@ -15,8 +15,8 @@ android {
         applicationId = "muse.kagebunshin"
         minSdk = 29
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.6"
+        versionCode = 33
+        versionName = "1.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
 

@@ -7,7 +7,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -91,8 +98,33 @@ private val ThemeLight = lightColorScheme(
     error=Color(0xFFB3261E), onError=Color.White,
 )
 val ThemeOptions = listOf(
-    "hijau" to "Hijau", "biru" to "Biru",
-    "ungu" to "Ungu", "terang" to "Terang",
+    "gaming" to "Gaming", "anime" to "Anime", "modern" to "Modern",
+    "classic" to "Classic", "gelap" to "Gelap", "terang" to "Terang",
+)
+/** Tema lama dipetakan ke tema final supaya pilihan tersimpan tetap masuk akal. */
+fun normalizeTheme(name: String) = when (name) {
+    "gaming", "anime", "modern", "classic", "gelap", "terang" -> name
+    "biru" -> "modern"; "ungu" -> "gelap"; "hijau" -> "gaming"
+    else -> "gaming"
+}
+fun themeBackground(name: String) = when (normalizeTheme(name)) {
+    "anime" -> R.drawable.bg_anime; "modern" -> R.drawable.bg_modern
+    "classic" -> R.drawable.bg_classic; "gelap" -> R.drawable.bg_gelap
+    "terang" -> R.drawable.bg_terang; else -> R.drawable.bg_gaming
+}
+private val ThemeGaming = scheme(0xFF22D3EE,0xFF070B1E,0xFF101736,0xFF1D2752,0xFFF0F9FF,0xFFA5F3FC,0xFF701A75)
+private val ThemeModern = scheme(0xFF38BDF8,0xFF04101F,0xFF0A1E33,0xFF12314F,0xFFE0F2FE,0xFF7DD3FC,0xFF0C4A6E)
+private val ThemeClassic = scheme(0xFFF59E0B,0xFF1C1208,0xFF2A1B0E,0xFF3D2812,0xFFFFF7E6,0xFFE8CDA4,0xFF78350F)
+private val ThemeBright = lightColorScheme(
+    primary=Color(0xFF16A34A), onPrimary=Color.White,
+    primaryContainer=Color(0xFFDCFCE7), onPrimaryContainer=Color(0xFF14532D),
+    secondary=Color(0xFFF59E0B), onSecondary=Color.White,
+    secondaryContainer=Color(0xFFFEF3C7), onSecondaryContainer=Color(0xFF451A03),
+    background=Color(0xFFF7FDF4), onBackground=Color(0xFF1A2E1A),
+    surface=Color(0xFFFFFFFF), onSurface=Color(0xFF1A2E1A),
+    surfaceVariant=Color(0xFFEAF6E3), onSurfaceVariant=Color(0xFF4D6B4D),
+    outline=Color(0xFF86B386), outlineVariant=Color(0xFFD9EDD0),
+    error=Color(0xFFB3261E), onError=Color.White,
 )
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp),
@@ -102,20 +134,35 @@ private val AppShapes = Shapes(
 
 @Composable
 private fun AppTheme(name: String, webName: String, content: @Composable () -> Unit) {
-    // Halaman aplikasi mengikuti tema tampilan akun yang dipilih.
-    val colors = when (webName) {
-        "anime" -> ThemeAnime; "gelap" -> ThemeDark; "neon" -> ThemeNeon
-        "pastel" -> ThemePastel; "warna" -> ThemeColorful
-        else -> when (name) {
-            "biru" -> ThemeBlue; "ungu" -> ThemePurple; "terang" -> ThemeLight; else -> ThemeGreen
-        }
+    val colors = when (normalizeTheme(name)) {
+        "anime" -> ThemeAnime; "modern" -> ThemeModern; "classic" -> ThemeClassic
+        "gelap" -> ThemeDark; "terang" -> ThemeBright; else -> ThemeGaming
     }
     MaterialTheme(colorScheme = colors, shapes = AppShapes, content = content)
 }
 
+/** Latar gambar tema + lapisan gelap/terang tipis supaya teks tetap terbaca. */
+@Composable
+private fun ThemeBackdrop(app: MainActivity, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Image(
+            painterResource(themeBackground(app.themeName)), null,
+            Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                MaterialTheme.colorScheme.background.copy(
+                    alpha = if (normalizeTheme(app.themeName) == "terang") 0.45f else 0.55f,
+                ),
+            ),
+        )
+        content()
+    }
+}
+
 @Composable
 fun AppRoot(app: MainActivity) = AppTheme(app.themeName, app.webTheme) {
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    ThemeBackdrop(app) {
         val current = app.accounts.firstOrNull { it.id == app.currentId }
         when {
             app.locked -> Message("Aplikasi terkunci", "Buka kunci", app::unlock)
@@ -186,6 +233,37 @@ private fun StatusChip(label: String, bg: Color, fg: Color) {
             Spacer(Modifier.width(6.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
+}
+
+val ProxyGreen = Color(0xFF22C55E)
+
+@Composable
+private fun ProxyGlobe(enabled: Boolean, size: androidx.compose.ui.unit.Dp = 18.dp) {
+    Icon(
+        painterResource(R.drawable.ic_globe),
+        contentDescription = if (enabled) "Proxy nyala" else "Proxy mati",
+        tint = if (enabled) ProxyGreen else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+        modifier = Modifier.size(size),
+    )
+}
+
+@Composable
+private fun ProxyStatusRow(enabled: Boolean, hasProxy: Boolean, detail: String = "", small: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ProxyGlobe(enabled, if (small) 15.dp else 18.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            when {
+                enabled -> "Proxy nyala" + if (detail.isNotBlank()) " · $detail" else ""
+                hasProxy -> "Proxy mati" + if (detail.isNotBlank()) " · $detail" else ""
+                else -> "Tanpa proxy"
+            },
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+            color = if (enabled) ProxyGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 
@@ -352,13 +430,8 @@ private fun MonitorSection(app: MainActivity) {
                 Column(Modifier.weight(1f)) {
                     Text(account.name, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
-                    Text(when {
-                        proxy.enabled -> "Proxy nyala · ${proxy.host}:${proxy.port}"
-                        proxy.host.isNotBlank() -> "Proxy mati · ${proxy.host}:${proxy.port}"
-                        else -> "Tanpa proxy"
-                    }, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ProxyStatusRow(proxy.enabled, proxy.host.isNotBlank(),
+                        if (proxy.host.isNotBlank()) "${proxy.host}:${proxy.port}" else "")
                 }
                 TextButton({ app.open(account.id) }) { Text("Buka") }
             }
@@ -376,11 +449,11 @@ private fun MonitorSection(app: MainActivity) {
 private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
     BackHandler { onBack() }
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onBackground),
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") } },
                 title = { Text("Pengaturan", fontWeight = FontWeight.Bold) },
@@ -393,7 +466,7 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             item { MonitorSection(app) }
             item { SectionTitle("Tema") }
             items(ThemeOptions) { (key, label) ->
-                val selected = app.themeName == key
+                val selected = normalizeTheme(app.themeName) == key
                 Surface(
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer
                         else MaterialTheme.colorScheme.surfaceVariant,
@@ -401,52 +474,15 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().clickable { app.setTheme(key) },
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(34.dp).clip(CircleShape).background(when(key){
-                            "biru" -> Color(0xFF38BDF8); "ungu" -> Color(0xFFC084FC)
-                            "terang" -> Color(0xFFF0F2F5); else -> Color(0xFF25D366)}))
+                        Image(painterResource(themeBackground(key)), null,
+                            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop)
                         Spacer(Modifier.width(14.dp))
                         Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                         if (selected) Icon(Icons.Filled.Check, "Dipakai",
                             tint = MaterialTheme.colorScheme.primary)
                     }
                 }
-            }
-            item { SectionTitle("Tema tampilan akun + aplikasi") }
-            items(listOf(
-                "asli" to "Asli", "anime" to "Anime", "gelap" to "Gelap",
-                "neon" to "Neon", "pastel" to "Pastel", "warna" to "Warna-warni",
-            )) { (key, label) ->
-                val selected = app.webTheme == key
-                Surface(
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { app.applyWebTheme(key) },
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        if (selected) Icon(Icons.Filled.Check, "Dipakai",
-                            tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
-            item { SectionTitle("Keamanan") }
-            item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Kunci aplikasi", fontWeight = FontWeight.SemiBold)
-                        Text("Sidik jari / PIN",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(app.lockEnabled, { app.toggleLock() })
-                }
-            }
-            item { SectionTitle("Tentang") }
-            item {
-                Text("v1.6 · ${app.accounts.size} akun · ${app.pool.size} proxy",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -462,11 +498,11 @@ private fun HomeScreen(app: MainActivity) {
     var query by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onBackground),
                 title = { Text("MusClone", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.headlineSmall) },
@@ -474,11 +510,13 @@ private fun HomeScreen(app: MainActivity) {
         },
         bottomBar = { BottomTabs(app, "akun") { app.toggleSettings(true) } },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = { adding = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = Color.White, shape = RoundedCornerShape(18.dp),
-            ) { Icon(Icons.Filled.Add, "Tambah akun") }
+                icon = { Icon(Icons.Filled.Add, null) },
+                text = { Text("+ Tambah akun", fontWeight = FontWeight.Bold) },
+            )
         },
     ) { padding ->
         Column(Modifier.padding(padding)) {
@@ -506,65 +544,58 @@ private fun HomeScreen(app: MainActivity) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 88.dp)) {
-                    items(shown, key = { it.id }) { account ->
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 150.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    gridItems(shown, key = { it.id }) { account ->
                         var menu by remember { mutableStateOf(false) }
                         val proxy = app.proxyOf(account.id)
-                        Row(
-                            Modifier.fillMaxWidth().clickable { app.open(account.id) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        val active = account.id == app.lastOpenedId
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(22.dp),
+                            border = if (active) androidx.compose.foundation.BorderStroke(
+                                2.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier.fillMaxWidth().clickable { app.open(account.id) },
                         ) {
-                            Box {
-                                Avatar(account.name)
-                                if (proxy.enabled) Box(
-                                    Modifier.size(14.dp).align(Alignment.BottomEnd)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                        .border(2.dp, MaterialTheme.colorScheme.background, CircleShape))
-                            }
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box {
+                                        Avatar(account.name)
+                                        Box(
+                                            Modifier.size(20.dp).align(Alignment.BottomEnd)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) { ProxyGlobe(proxy.enabled, 15.dp) }
+                                    }
+                                    Spacer(Modifier.weight(1f))
+                                    Box {
+                                        IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Opsi akun") }
+                                        DropdownMenu(menu, { menu = false }) {
+                                            DropdownMenuItem({ Text("Setting proxy") }, { menu = false; proxySetting = account })
+                                            DropdownMenuItem({ Text("Ubah nama") }, { menu = false; renaming = account })
+                                            DropdownMenuItem({ Text("Hapus") }, { menu = false; deleting = account })
+                                        }
+                                    }
+                                }
                                 Text(account.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    when {
-                                        proxy.enabled -> "Proxy nyala · ${proxy.host}:${proxy.port}"
-                                        proxy.host.isNotBlank() -> "Proxy mati · ${proxy.host}:${proxy.port}"
-                                        else -> "Tanpa proxy"
-                                    },
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(if (proxy.enabled) "ON" else "OFF",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (proxy.enabled) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Bold)
-                                if (proxy.enabled) Surface(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    contentColor = Color.White, shape = CircleShape) {
-                                    Text("1", Modifier.padding(horizontal = 7.dp, vertical = 1.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Box {
-                                IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "Opsi akun") }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem({ Text("Setting proxy") }, { menu = false; proxySetting = account })
-                                    DropdownMenuItem({ Text("Ubah nama") }, { menu = false; renaming = account })
-                                    DropdownMenuItem({ Text("Hapus") }, { menu = false; deleting = account })
-                                }
+                                ProxyStatusRow(proxy.enabled, proxy.host.isNotBlank())
+                                if (active) StatusChip(
+                                    "AKTIF",
+                                    MaterialTheme.colorScheme.primary,
+                                    Color.White,
+                                )
                             }
                         }
-                        HorizontalDivider(
-                            Modifier.padding(start = 82.dp, end = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     }
                 }
             }
@@ -766,15 +797,11 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    when {
-                        current.enabled -> "Proxy nyala · ${current.host}:${current.port}"
-                        current.host.isNotBlank() -> "Proxy mati · ${current.host}:${current.port}"
-                        else -> "Belum ada proxy terpasang"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                ProxyStatusRow(current.enabled, current.host.isNotBlank(),
+                    if (current.host.isNotBlank()) "${current.host}:${current.port}" else "")
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    ProxyGlobe(current.enabled)
+                    Spacer(Modifier.width(8.dp))
                     Text("Proxy nyala", Modifier.weight(1f))
                     Switch(
                         checked = current.enabled,
@@ -826,6 +853,55 @@ private fun ProxySettingsDialog(app: MainActivity, account: Account, onDismiss: 
     )
 }
 
+/** Deretan kartu akun yang bisa digeser di atas WebView; ketuk = pindah akun. */
+@Composable
+private fun AccountSlideCards(app: MainActivity, current: Account) {
+    if (app.accounts.size < 2) return
+    val state = rememberLazyListState()
+    val activeIndex = app.accounts.indexOfFirst { it.id == current.id }
+    LaunchedEffect(current.id) {
+        if (activeIndex >= 0) state.animateScrollToItem(activeIndex)
+    }
+    LazyRow(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(app.accounts, key = { it.id }) { account ->
+            val active = account.id == current.id
+            val proxy = app.proxyOf(account.id)
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (active) 0.95f else 0.78f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    if (active) 2.dp else 1.dp,
+                    if (active) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier.width(104.dp).clickable { if (!active) app.open(account.id) },
+            ) {
+                Column(
+                    Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    ProxyGlobe(proxy.enabled, 30.dp)
+                    Text(
+                        account.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (active) StatusChip("AKTIF", ProxyGreen, Color.White)
+                    else Spacer(Modifier.height(22.dp))
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SessionScreen(app: MainActivity, account: Account) {
@@ -836,11 +912,11 @@ private fun SessionScreen(app: MainActivity, account: Account) {
     BackHandler { if (!sessions.goBack()) app.open(null) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 navigationIcon = {
@@ -863,13 +939,8 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                                 Icon(Icons.Filled.ArrowDropDown, "Ganti akun")
                             }
                             val proxy = app.proxyOf(account.id)
-                            Text(
-                                if (proxy.enabled) "Proxy nyala · ${proxy.host}:${proxy.port}" else "Tanpa proxy aktif",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (proxy.enabled) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
+                            ProxyStatusRow(proxy.enabled, proxy.host.isNotBlank(),
+                                if (proxy.enabled) "${proxy.host}:${proxy.port}" else "", small = true)
                         }
                     }
                 },
@@ -881,8 +952,10 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                     icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
                 val proxyOn = app.proxyOf(account.id).enabled
                 NavigationBarItem(proxyOn, { app.toggleProxy(account.id) },
-                    icon = { Icon(painterResource(R.drawable.ic_globe), null) },
-                    label = { Text(if (proxyOn) "Proxy ON" else "Proxy") })
+                    icon = { ProxyGlobe(proxyOn, 24.dp) },
+                    label = { Text(if (proxyOn) "Proxy ON" else "Proxy",
+                        color = if (proxyOn) ProxyGreen else Color.Unspecified,
+                        fontWeight = if (proxyOn) FontWeight.Bold else FontWeight.Normal) })
                 NavigationBarItem(false, sessions::reload,
                     icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") })
                 NavigationBarItem(false, { app.open(null); app.toggleSettings(true) },
@@ -892,13 +965,21 @@ private fun SessionScreen(app: MainActivity, account: Account) {
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             SharedBanner(app)
+            AccountSlideCards(app, account)
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                        RoundedCornerShape(18.dp)),
+            ) {
             AndroidView(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier.fillMaxSize(),
                 factory = {
                     sessions.host.also { (it.parent as? ViewGroup)?.removeView(it) }
                 },
                 update = { sessions.show(account.id) },
             )
+            }
         }
     }
 
@@ -942,11 +1023,11 @@ private fun PoolScreen(app: MainActivity) {
     BackHandler { app.togglePoolScreen(false) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color.Transparent,
                     titleContentColor = MaterialTheme.colorScheme.onBackground,
                 ),
                 navigationIcon = {

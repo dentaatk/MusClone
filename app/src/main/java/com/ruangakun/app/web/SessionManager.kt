@@ -56,19 +56,67 @@ class SessionManager(
     var webTheme: String = "asli"
         set(value) { field = value; live.values.forEach(::applyWebTheme) }
 
-    private fun applyWebTheme(view: WebView) {
-        val css = when (webTheme) {
-            "anime" -> "html{filter:saturate(1.25)}body{background:linear-gradient(160deg,#ffe4f1,#e0f2fe)!important}button{border-radius:999px!important}"
-            "gelap" -> "html{filter:invert(0.92) hue-rotate(180deg)}img,video{filter:invert(1) hue-rotate(180deg)}"
-            "neon" -> "body{background:#050510!important;color:#0ff!important}button{background:#111!important;color:#f0f!important;border:1px solid #0ff!important;box-shadow:0 0 12px #0ff}"
-            "pastel" -> "body{background:#fff7ed!important}button{border-radius:18px!important;background:#fbcfe8!important;color:#831843!important}"
-            "warna" -> "body{background:linear-gradient(135deg,#fef9c3,#fbcfe8,#bfdbfe)!important}button{border-radius:14px!important}"
-            else -> ""
+    /** Gambar tema kecil (data URI) disiapkan sekali per tema. */
+    private var themeDataUri: Pair<String, String>? = null
+    private fun themeImageDataUri(theme: String): String? {
+        themeDataUri?.takeIf { it.first == theme }?.let { return it.second }
+        val resId = when (theme) {
+            "anime" -> com.ruangakun.app.R.drawable.bg_anime
+            "modern" -> com.ruangakun.app.R.drawable.bg_modern
+            "classic" -> com.ruangakun.app.R.drawable.bg_classic
+            "gelap" -> com.ruangakun.app.R.drawable.bg_gelap
+            "terang" -> com.ruangakun.app.R.drawable.bg_terang
+            else -> com.ruangakun.app.R.drawable.bg_gaming
         }
-        view.evaluateJavascript(
-            "(function(){var s=document.getElementById('ruang-theme');" +
-            "if(!s){s=document.createElement('style');s.id='ruang-theme';document.head.appendChild(s);}" +
-            "s.textContent=" + JSONObject.quote(css) + ";})()", null)
+        val uri = runCatching {
+            val bmp = android.graphics.BitmapFactory.decodeResource(activity.resources, resId)
+            val small = android.graphics.Bitmap.createScaledBitmap(bmp, 360, 640, true)
+            val out = java.io.ByteArrayOutputStream()
+            small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 58, out)
+            "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull() ?: return null
+        themeDataUri = theme to uri
+        return uri
+    }
+
+    /**
+     * Tema di dalam WebView: gambar tema jadi latar halaman Muse dengan
+     * overlay gelap, panel dibuat semi-transparan. Hanya latar yang diubah —
+     * layout, teks, dan tombol Muse tidak disentuh. Kalau gagal, halaman
+     * tetap normal seperti aslinya.
+     */
+    private fun applyWebTheme(view: WebView) {
+        val theme = when (webTheme) {
+            "anime", "modern", "classic", "gelap", "terang", "gaming" -> webTheme
+            "biru" -> "modern"; "ungu" -> "gelap"; "hijau" -> "gaming"
+            else -> "gaming"
+        }
+        val accent = when (theme) {
+            "anime" -> "#f472b6"; "modern" -> "#38bdf8"; "classic" -> "#f59e0b"
+            "gelap" -> "#a3a3a3"; "terang" -> "#22c55e"; else -> "#22d3ee"
+        }
+        val img = themeImageDataUri(theme)
+        val bg = if (img != null)
+            "linear-gradient(rgba(6,8,16,.78),rgba(6,8,16,.86)),url($img) center/cover fixed"
+            else "linear-gradient(160deg,#0b1026,#17112b)"
+        val css = """
+            html,body{background:$bg!important;background-attachment:fixed!important}
+            main,header,nav,aside,section,article,footer,form{
+              background-color:rgba(10,12,22,.45)!important;
+              backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+            textarea,input,[contenteditable="true"]{
+              background-color:rgba(10,12,22,.65)!important;color:#fff!important;
+              border:1px solid ${accent}66!important}
+            ::selection{background:${accent}55}
+            *{scrollbar-color:$accent transparent}
+        """.trimIndent()
+        runCatching {
+            view.evaluateJavascript(
+                "(function(){try{var s=document.getElementById('ruang-theme');" +
+                "if(!s){s=document.createElement('style');s.id='ruang-theme';" +
+                "(document.head||document.documentElement).appendChild(s);}" +
+                "s.textContent=" + JSONObject.quote(css) + ";}catch(e){}})()", null)
+        }
     }
     private var currentId: String? = null
 
