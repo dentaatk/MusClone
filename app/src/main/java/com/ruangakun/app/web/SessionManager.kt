@@ -96,17 +96,21 @@ class SessionManager(
             "gelap" -> "#a3a3a3"; "terang" -> "#22c55e"; else -> "#22d3ee"
         }
         val img = themeImageDataUri(theme)
+        // Latar halaman 80% transparan (overlay gelap cuma 20%) supaya
+        // gambar tema kelihatan; panel di atasnya opasitas 80% biar teks
+        // Muse tetap terbaca. Tanpa garis bingkai aksen.
         val bg = if (img != null)
-            "linear-gradient(rgba(6,8,16,.78),rgba(6,8,16,.86)),url($img) center/cover fixed"
+            "linear-gradient(rgba(6,8,16,.20),rgba(6,8,16,.20)),url($img) center/cover fixed"
             else "linear-gradient(160deg,#0b1026,#17112b)"
         val css = """
             html,body{background:$bg!important;background-attachment:fixed!important}
+            body>div,#__next,#root{background-color:transparent!important}
             main,header,nav,aside,section,article,footer,form{
-              background-color:rgba(10,12,22,.45)!important;
+              background-color:rgba(10,12,22,.80)!important;
               backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
             textarea,input,[contenteditable="true"]{
-              background-color:rgba(10,12,22,.65)!important;color:#fff!important;
-              border:1px solid ${accent}66!important}
+              background-color:rgba(10,12,22,.80)!important;color:#fff!important;
+              border:none!important;outline:none!important}
             ::selection{background:${accent}55}
             *{scrollbar-color:$accent transparent}
         """.trimIndent()
@@ -189,6 +193,7 @@ class SessionManager(
         val view = WebView(activity)
         // Profil harus dipasang sebelum WebView dipakai untuk apa pun.
         WebViewCompat.setProfile(view, id)
+        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         view.settings.javaScriptEnabled = true
         view.settings.domStorageEnabled = true
         view.settings.allowFileAccess = false

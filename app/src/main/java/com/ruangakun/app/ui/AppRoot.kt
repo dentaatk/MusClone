@@ -1047,12 +1047,9 @@ private fun SessionScreen(app: MainActivity, account: Account) {
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             SharedBanner(app)
             AccountSlideCards(app, account)
-            Box(
-                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
-                        RoundedCornerShape(18.dp)),
-            ) {
+            // WebView full-bleed tanpa garis bingkai; latarnya transparan
+            // (CSS SessionManager) supaya gambar tema kelihatan tembus.
+            Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = {
