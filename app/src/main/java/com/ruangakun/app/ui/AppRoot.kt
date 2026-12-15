@@ -1009,8 +1009,8 @@ private fun SessionScreen(app: MainActivity, account: Account) {
     ) { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) {
             SharedBanner(app)
-            // WebView full-bleed tanpa garis bingkai; latarnya transparan
-            // (CSS SessionManager) supaya gambar tema kelihatan tembus.
+            // WebView full-bleed tanpa garis bingkai, tampilan biasa
+            // seperti aslinya Muse (tanpa CSS tema/transparan).
             Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
