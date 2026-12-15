@@ -132,13 +132,56 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
+/** Blok teks di atas gambar tema: putih 50% + tulisan hitam.
+ *  Khusus tema Terang dibalik: hitam 50% + tulisan putih. */
+private data class TextBlockColors(val block: Color, val text: Color, val secondary: Color)
+private val LocalTextBlock = staticCompositionLocalOf {
+    TextBlockColors(Color.White.copy(alpha = 0.5f), Color.Black, Color.Black.copy(alpha = 0.72f))
+}
+private fun textBlockFor(theme: String) =
+    if (normalizeTheme(theme) == "terang")
+        TextBlockColors(Color.Black.copy(alpha = 0.5f), Color.White, Color.White.copy(alpha = 0.78f))
+    else
+        TextBlockColors(Color.White.copy(alpha = 0.5f), Color.Black, Color.Black.copy(alpha = 0.72f))
+
+/** Permukaan blok 50% untuk teks yang duduk di atas gambar tema. */
+@Composable
+private fun TextBlock(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    border: androidx.compose.foundation.BorderStroke? = null,
+    content: @Composable () -> Unit,
+) {
+    val c = LocalTextBlock.current
+    Surface(color = c.block, contentColor = c.text, shape = shape, border = border, modifier = modifier) {
+        content()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun blockTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = LocalTextBlock.current.block,
+    unfocusedContainerColor = LocalTextBlock.current.block,
+    disabledContainerColor = LocalTextBlock.current.block,
+    focusedTextColor = LocalTextBlock.current.text,
+    unfocusedTextColor = LocalTextBlock.current.text,
+    focusedLabelColor = LocalTextBlock.current.text,
+    unfocusedLabelColor = LocalTextBlock.current.secondary,
+    cursorColor = LocalTextBlock.current.text,
+    focusedBorderColor = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor = LocalTextBlock.current.secondary,
+)
+
 @Composable
 private fun AppTheme(name: String, webName: String, content: @Composable () -> Unit) {
     val colors = when (normalizeTheme(name)) {
         "anime" -> ThemeAnime; "modern" -> ThemeModern; "classic" -> ThemeClassic
         "gelap" -> ThemeDark; "terang" -> ThemeBright; else -> ThemeGaming
     }
-    MaterialTheme(colorScheme = colors, shapes = AppShapes, content = content)
+    CompositionLocalProvider(LocalTextBlock provides textBlockFor(name)) {
+        MaterialTheme(colorScheme = colors, shapes = AppShapes, content = content)
+    }
 }
 
 /** Latar gambar tema + lapisan gelap/terang tipis supaya teks tetap terbaca. */
@@ -184,7 +227,10 @@ private fun Message(text: String, button: String? = null, onClick: () -> Unit = 
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
+        TextBlock(shape = RoundedCornerShape(20.dp)) {
+            Text(text, Modifier.padding(20.dp), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium)
+        }
         if (button != null) Button(onClick, Modifier.padding(top = 24.dp)) { Text(button) }
     }
 }
@@ -214,10 +260,10 @@ private fun Avatar(name: String) {
 @Composable
 private fun SharedBanner(app: MainActivity) {
     if (app.sharedFiles.isEmpty()) return
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+    TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(0.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${app.sharedFiles.size} file siap. Buka akun, lalu ketuk tombol lampiran.", Modifier.weight(1f))
-            TextButton(app::clearShared) { Text("Batal") }
+            TextButton(app::clearShared, colors = ButtonDefaults.textButtonColors(contentColor = LocalTextBlock.current.text)) { Text("Batal", fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -243,7 +289,7 @@ private fun ProxyGlobe(enabled: Boolean, size: androidx.compose.ui.unit.Dp = 18.
     Icon(
         painterResource(R.drawable.ic_globe),
         contentDescription = if (enabled) "Proxy nyala" else "Proxy mati",
-        tint = if (enabled) ProxyGreen else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+        tint = if (enabled) ProxyGreen else LocalTextBlock.current.secondary,
         modifier = Modifier.size(size),
     )
 }
@@ -261,7 +307,7 @@ private fun ProxyStatusRow(enabled: Boolean, hasProxy: Boolean, detail: String =
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
-            color = if (enabled) ProxyGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (enabled) ProxyGreen else LocalTextBlock.current.secondary,
             fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
@@ -316,26 +362,40 @@ private fun HeroCard(app: MainActivity) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 6.dp),
-    )
+private fun SectionTitle(text: String, plain: Boolean = false) {
+    if (plain) {
+        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    TextBlock(Modifier.fillMaxWidth().padding(top = 6.dp), RoundedCornerShape(14.dp)) {
+        Text(
+            text, Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    val c = LocalTextBlock.current
+    val itemColors = NavigationBarItemDefaults.colors(
+        selectedIconColor = c.text, selectedTextColor = c.text,
+        unselectedIconColor = c.secondary, unselectedTextColor = c.secondary,
+        indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+    )
+    NavigationBar(containerColor = c.block, contentColor = c.text) {
         NavigationBarItem(selected == "akun",
             { app.toggleSettings(false); app.togglePoolScreen(false) },
-            icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
+            icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") }, colors = itemColors)
         NavigationBarItem(selected == "kolam",
             { app.toggleSettings(false); app.togglePoolScreen(true) },
             icon = { Icon(painterResource(R.drawable.ic_globe), null) }, label = { Text("Kolam") },
-            colors = NavigationBarItemDefaults.colors())
+            colors = itemColors)
         NavigationBarItem(selected == "atur", onSettings,
-            icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
+            icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") }, colors = itemColors)
     }
 }
 
@@ -343,7 +403,7 @@ private fun BottomTabs(app: MainActivity, selected: String, onSettings: () -> Un
 
 /** RAM + CPU HP live. CPU dari /proc/stat; kalau Android menolak, jujur belum terbaca. */
 @Composable
-private fun PhoneLiveStrip() {
+private fun PhoneLiveStrip(plain: Boolean = false) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var ramText by remember { mutableStateOf("RAM HP: membaca…") }
     var cpuText by remember { mutableStateOf("CPU HP: membaca…") }
@@ -369,9 +429,16 @@ private fun PhoneLiveStrip() {
             kotlinx.coroutines.delay(2000)
         }
     }
-    Text("$ramText · $cpuText", style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (plain) {
+        Text("$ramText · $cpuText", style = MaterialTheme.typography.bodySmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    TextBlock(shape = RoundedCornerShape(12.dp)) {
+        Text("$ramText · $cpuText", Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
@@ -394,9 +461,10 @@ private fun MonitorSection(app: MainActivity) {
         }
     }
     fun gb(bytes: Long) = String.format("%.1f GB", bytes / 1_073_741_824.0)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("HP")
-        PhoneLiveStrip()
+    TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(22.dp)) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle("HP", plain = true)
+        PhoneLiveStrip(plain = true)
         listOf(
             Triple("RAM", ramUsed, ramTotal),
             Triple("Storage", storageTotal - storageFree, storageTotal),
@@ -405,7 +473,7 @@ private fun MonitorSection(app: MainActivity) {
                 Row {
                     Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text("${gb(used)} / ${gb(total)}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = LocalTextBlock.current.secondary)
                 }
                 Spacer(Modifier.height(6.dp))
                 LinearProgressIndicator(
@@ -415,13 +483,12 @@ private fun MonitorSection(app: MainActivity) {
             }
         }
         Text("Bebas: ${gb(storageFree)}",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = LocalTextBlock.current.secondary)
         LaunchedEffect(Unit) { app.refreshProxyQuota() }
-        Text(app.proxyQuota ?: "Kuota proxy: membaca…",
-            color = MaterialTheme.colorScheme.primary)
-        SectionTitle("Akun · ${app.accounts.size}")
+        Text(app.proxyQuota ?: "Kuota proxy: membaca…", fontWeight = FontWeight.SemiBold)
+        SectionTitle("Akun · ${app.accounts.size}", plain = true)
         if (app.accounts.isEmpty()) Text("Belum ada akun.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+            color = LocalTextBlock.current.secondary)
         app.accounts.forEach { account ->
             val proxy = app.proxyOf(account.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -433,14 +500,15 @@ private fun MonitorSection(app: MainActivity) {
                     ProxyStatusRow(proxy.enabled, proxy.host.isNotBlank(),
                         if (proxy.host.isNotBlank()) "${proxy.host}:${proxy.port}" else "")
                 }
-                TextButton({ app.open(account.id) }) { Text("Buka") }
+                TextButton({ app.open(account.id) }, colors = ButtonDefaults.textButtonColors(contentColor = LocalTextBlock.current.text)) { Text("Buka", fontWeight = FontWeight.Bold) }
             }
         }
         Button(app::testAccountRoute, Modifier.fillMaxWidth(), enabled = !app.poolBusy) {
             Text("Tes jalur")
         }
-        app.poolMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        app.poolMessage?.let { Text(it, fontWeight = FontWeight.SemiBold) }
         if (app.poolBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
     }
 }
 
@@ -453,8 +521,10 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground),
+                    containerColor = LocalTextBlock.current.block,
+                    titleContentColor = LocalTextBlock.current.text,
+                    navigationIconContentColor = LocalTextBlock.current.text,
+                    actionIconContentColor = LocalTextBlock.current.text),
                 navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Kembali") } },
                 title = { Text("Pengaturan", fontWeight = FontWeight.Bold) },
             )
@@ -467,11 +537,11 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
             item { SectionTitle("Tema") }
             items(ThemeOptions) { (key, label) ->
                 val selected = normalizeTheme(app.themeName) == key
-                Surface(
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.fillMaxWidth().clickable { app.setTheme(key) },
+                TextBlock(
+                    Modifier.fillMaxWidth().clickable { app.setTheme(key) },
+                    RoundedCornerShape(18.dp),
+                    border = if (selected) androidx.compose.foundation.BorderStroke(
+                        2.dp, MaterialTheme.colorScheme.primary) else null,
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(themeBackground(key)), null,
@@ -502,8 +572,10 @@ private fun HomeScreen(app: MainActivity) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground),
+                    containerColor = LocalTextBlock.current.block,
+                    titleContentColor = LocalTextBlock.current.text,
+                    navigationIconContentColor = LocalTextBlock.current.text,
+                    actionIconContentColor = LocalTextBlock.current.text),
                 title = { Text("MusClone", fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.headlineSmall) },
             )
@@ -522,13 +594,12 @@ private fun HomeScreen(app: MainActivity) {
         Column(Modifier.padding(padding)) {
             SharedBanner(app)
             // Kotak cari membulat seperti WhatsApp
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            TextBlock(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                RoundedCornerShape(50),
             ) {
                 Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Filled.Search, null, tint = LocalTextBlock.current.secondary)
                     Spacer(Modifier.width(10.dp))
                     BasicTextFieldSafe(query) { query = it }
                 }
@@ -537,11 +608,13 @@ private fun HomeScreen(app: MainActivity) {
             val shown = app.accounts.filter { it.name.contains(query, ignoreCase = true) }
             if (shown.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text(if (app.accounts.isEmpty())
-                        "Belum ada akun. Ketuk +."
-                        else "Tidak ada akun bernama \"$query\".",
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TextBlock(shape = RoundedCornerShape(18.dp)) {
+                        Text(if (app.accounts.isEmpty())
+                            "Belum ada akun. Ketuk +."
+                            else "Tidak ada akun bernama \"$query\".",
+                            Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                            textAlign = TextAlign.Center)
+                    }
                 }
             } else {
                 LazyVerticalGrid(
@@ -555,13 +628,11 @@ private fun HomeScreen(app: MainActivity) {
                         var menu by remember { mutableStateOf(false) }
                         val proxy = app.proxyOf(account.id)
                         val active = account.id == app.lastOpenedId
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shape = RoundedCornerShape(22.dp),
+                        TextBlock(
+                            Modifier.fillMaxWidth().clickable { app.open(account.id) },
+                            RoundedCornerShape(22.dp),
                             border = if (active) androidx.compose.foundation.BorderStroke(
                                 2.dp, MaterialTheme.colorScheme.primary) else null,
-                            modifier = Modifier.fillMaxWidth().clickable { app.open(account.id) },
                         ) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -570,8 +641,8 @@ private fun HomeScreen(app: MainActivity) {
                                         Box(
                                             Modifier.size(20.dp).align(Alignment.BottomEnd)
                                                 .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.surface)
-                                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+                                                .background(LocalTextBlock.current.block)
+                                                .border(1.dp, LocalTextBlock.current.secondary, CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) { ProxyGlobe(proxy.enabled, 15.dp) }
                                     }
@@ -627,11 +698,11 @@ private fun BasicTextFieldSafe(value: String, onChange: (String) -> Unit) {
     androidx.compose.foundation.text.BasicTextField(
         value = value, onValueChange = onChange, singleLine = true,
         textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = MaterialTheme.colorScheme.onSurface),
+            color = LocalTextBlock.current.text),
         modifier = Modifier.fillMaxWidth().padding(vertical = 13.dp),
         decorationBox = { inner ->
             if (value.isEmpty()) Text("Cari akun",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = LocalTextBlock.current.secondary,
                 style = MaterialTheme.typography.bodyLarge)
             inner()
         },
@@ -871,16 +942,14 @@ private fun AccountSlideCards(app: MainActivity, current: Account) {
         items(app.accounts, key = { it.id }) { account ->
             val active = account.id == current.id
             val proxy = app.proxyOf(account.id)
-            Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = if (active) 0.95f else 0.78f),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(18.dp),
+            TextBlock(
+                Modifier.width(104.dp).clickable { if (!active) app.open(account.id) },
+                RoundedCornerShape(18.dp),
                 border = androidx.compose.foundation.BorderStroke(
                     if (active) 2.dp else 1.dp,
                     if (active) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant,
+                    else LocalTextBlock.current.secondary,
                 ),
-                modifier = Modifier.width(104.dp).clickable { if (!active) app.open(account.id) },
             ) {
                 Column(
                     Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -916,8 +985,10 @@ private fun SessionScreen(app: MainActivity, account: Account) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    containerColor = LocalTextBlock.current.block,
+                    titleContentColor = LocalTextBlock.current.text,
+                    navigationIconContentColor = LocalTextBlock.current.text,
+                    actionIconContentColor = LocalTextBlock.current.text,
                 ),
                 navigationIcon = {
                     IconButton({ app.open(null) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Daftar akun") }
@@ -947,19 +1018,29 @@ private fun SessionScreen(app: MainActivity, account: Account) {
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            val c = LocalTextBlock.current
+            val itemColors = NavigationBarItemDefaults.colors(
+                selectedIconColor = c.text, selectedTextColor = c.text,
+                unselectedIconColor = c.secondary, unselectedTextColor = c.secondary,
+                indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+            )
+            NavigationBar(containerColor = c.block, contentColor = c.text) {
                 NavigationBarItem(false, { app.open(null) },
-                    icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") })
+                    icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") },
+                    colors = itemColors)
                 val proxyOn = app.proxyOf(account.id).enabled
                 NavigationBarItem(proxyOn, { app.toggleProxy(account.id) },
                     icon = { ProxyGlobe(proxyOn, 24.dp) },
                     label = { Text(if (proxyOn) "Proxy ON" else "Proxy",
                         color = if (proxyOn) ProxyGreen else Color.Unspecified,
-                        fontWeight = if (proxyOn) FontWeight.Bold else FontWeight.Normal) })
+                        fontWeight = if (proxyOn) FontWeight.Bold else FontWeight.Normal) },
+                    colors = itemColors)
                 NavigationBarItem(false, sessions::reload,
-                    icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") })
+                    icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") },
+                    colors = itemColors)
                 NavigationBarItem(false, { app.open(null); app.toggleSettings(true) },
-                    icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") })
+                    icon = { Icon(Icons.Filled.Settings, null) }, label = { Text("Pengaturan") },
+                    colors = itemColors)
             }
         },
     ) { padding ->
@@ -1027,8 +1108,10 @@ private fun PoolScreen(app: MainActivity) {
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    containerColor = LocalTextBlock.current.block,
+                    titleContentColor = LocalTextBlock.current.text,
+                    navigationIconContentColor = LocalTextBlock.current.text,
+                    actionIconContentColor = LocalTextBlock.current.text,
                 ),
                 navigationIcon = {
                     IconButton({ app.togglePoolScreen(false) }) {
@@ -1046,12 +1129,7 @@ private fun PoolScreen(app: MainActivity) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp)) {
                     Text(
                         "Proxy di kolam dipakai tombol Proxy di bawah layar akun. " +
                             "Akun yang belum punya proxy mengambil yang tercepat hasil tes.",
@@ -1061,25 +1139,34 @@ private fun PoolScreen(app: MainActivity) {
                 }
             }
             app.poolMessage?.let { message ->
-                item { Text(message, color = MaterialTheme.colorScheme.primary) }
+                item { TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp)) {
+                        Text(message, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            fontWeight = FontWeight.SemiBold)
+                    } }
             }
             if (app.poolBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
 
             item { SectionTitle("Webshare") }
             item {
                 LaunchedEffect(Unit) { app.refreshProxyQuota() }
-                Text(app.proxyQuota ?: "Kuota proxy: membaca…",
-                    color = MaterialTheme.colorScheme.primary)
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp)) {
+                    Text(app.proxyQuota ?: "Kuota proxy: membaca…",
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        fontWeight = FontWeight.SemiBold)
+                }
             }
             items(app.webshareKeys) { key ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp)) {
+                Row(Modifier.padding(start = 14.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "API key …" + key.takeLast(4),
                         Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    TextButton({ app.removeWebshareKey(key) }) { Text("Hapus") }
+                    TextButton({ app.removeWebshareKey(key) }, colors = ButtonDefaults.textButtonColors(contentColor = LocalTextBlock.current.text)) { Text("Hapus", fontWeight = FontWeight.Bold) }
+                }
                 }
             }
             item {
@@ -1089,6 +1176,7 @@ private fun PoolScreen(app: MainActivity) {
                         Modifier.weight(1f),
                         label = { Text("API key Webshare") },
                         singleLine = true,
+                        colors = blockTextFieldColors(),
                     )
                     Spacer(Modifier.width(8.dp))
                     Button(
@@ -1098,9 +1186,13 @@ private fun PoolScreen(app: MainActivity) {
                 }
             }
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Amerika saja", Modifier.weight(1f))
-                    Switch(usOnly, { usOnly = it })
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp)) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Amerika saja", Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold)
+                        Switch(usOnly, { usOnly = it })
+                    }
                 }
             }
             item {
@@ -1113,17 +1205,21 @@ private fun PoolScreen(app: MainActivity) {
 
             item { SectionTitle("Impor tempel") }
             item {
-                Text(
-                    "Satu proxy per baris, dari provider apa pun: " +
-                        "host:port:username:password atau username:password@host:port.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(14.dp)) {
+                    Text(
+                        "Satu proxy per baris, dari provider apa pun: " +
+                            "host:port:username:password atau username:password@host:port.",
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             item {
                 OutlinedTextField(
                     importText, { importText = it },
                     Modifier.fillMaxWidth().height(140.dp),
                     label = { Text("Tempel daftar proxy") },
+                    colors = blockTextFieldColors(),
                 )
             }
             item {
@@ -1145,6 +1241,9 @@ private fun PoolScreen(app: MainActivity) {
                         { confirmingDelete = true },
                         Modifier.weight(1f),
                         enabled = app.pool.isNotEmpty(),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = LocalTextBlock.current.block,
+                            contentColor = LocalTextBlock.current.text),
                     ) { Text("Hapus semua") }
                 }
             }
@@ -1153,28 +1252,25 @@ private fun PoolScreen(app: MainActivity) {
                     app::testAccountRoute,
                     Modifier.fillMaxWidth(),
                     enabled = !app.poolBusy,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = LocalTextBlock.current.block,
+                        contentColor = LocalTextBlock.current.text),
                 ) { Text("Tes jalur") }
             }
             item { SectionTitle("Isi kolam · ${app.pool.size} proxy") }
             items(app.pool, key = { "${it.host}:${it.port}:${it.username}" }) { entry ->
-                ElevatedCard(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp)) {
                     ListItem(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         leadingContent = {
                             Box(
                                 Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(R.drawable.ic_globe), null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    tint = LocalTextBlock.current.text,
                                 )
                             }
                         },
