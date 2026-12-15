@@ -274,10 +274,14 @@ class SessionManager(
                     view.evaluateJavascript(
                         "window.__ruangFetch && window.__ruangFetch(${JSONObject.quote(url)})", null,
                     )
-                url.startsWith("https://") -> {
+                url.startsWith("https://") || url.startsWith("http://") -> {
                     val cookies = WebViewCompat.getProfile(view).cookieManager
-                    val ok = Downloads.enqueue(activity, cookies, url, userAgent, disposition, mime)
-                    toast(if (ok) "Download dimulai" else "Download gagal")
+                    toast("Download dimulai")
+                    Downloads.enqueue(activity, cookies, url, userAgent, disposition, mime) { ok, info ->
+                        activity.runOnUiThread {
+                            toast(if (ok) "Selesai: $info" else "Download gagal")
+                        }
+                    }
                 }
                 else -> toast("Jenis link ini tidak didukung")
             }
@@ -330,8 +334,9 @@ class SessionManager(
                     val session = downloads.remove(fileId)
                     val ok = session?.finish() == true
                     val name = session?.name ?: "file"
+                    val folder = session?.folder ?: "Download"
                     activity.runOnUiThread {
-                        toast(if (ok) "Selesai: $name tersimpan, cek galeri/Download" else "Download gagal")
+                        toast(if (ok) "Selesai: $name di $folder" else "Download gagal")
                     }
                 }
             }
