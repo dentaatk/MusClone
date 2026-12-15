@@ -158,9 +158,9 @@ object Downloads {
             // Tutup dulu, lalu lepas IS_PENDING. Tiap langkah sendiri-sendiri:
             // kalau scan gagal, file tetap harus kelihatan di galeri/Download.
             val closed = runCatching { out.flush(); out.close() }.isSuccess
-            if (uri != null) {
+            uri?.let { u ->
                 runCatching {
-                    context.contentResolver.update(uri, ContentValues().apply {
+                    context.contentResolver.update(u, ContentValues().apply {
                         put(MediaStore.MediaColumns.IS_PENDING, 0)
                     }, null, null)
                 }
@@ -178,7 +178,7 @@ object Downloads {
 
         fun abort() {
             runCatching { out.close() }
-            if (uri != null) runCatching { context.contentResolver.delete(uri, null, null) }
+            uri?.let { u -> runCatching { context.contentResolver.delete(u, null, null) } }
             file?.let { runCatching { it.delete() } }
         }
     }
