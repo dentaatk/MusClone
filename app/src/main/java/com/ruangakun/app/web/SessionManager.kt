@@ -100,7 +100,7 @@ class SessionManager(
         // gambar tema kelihatan; panel di atasnya opasitas 80% biar teks
         // Muse tetap terbaca. Tanpa garis bingkai aksen.
         val bg = if (img != null)
-            "linear-gradient(rgba(6,8,16,.20),rgba(6,8,16,.20)),url("$img") center/cover fixed"
+            "linear-gradient(rgba(6,8,16,.20),rgba(6,8,16,.20)),url(\"$img\") center/cover fixed"
             else "linear-gradient(160deg,#0b1026,#17112b)"
         val css = """
             html,body{background:$bg!important;background-attachment:fixed!important}
