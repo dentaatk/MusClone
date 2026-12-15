@@ -205,6 +205,29 @@ private fun ThemeBackdrop(app: MainActivity, content: @Composable () -> Unit) {
 
 @Composable
 fun AppRoot(app: MainActivity) = AppTheme(app.themeName, app.webTheme) {
+    // Jalur update cepat Cloudflare: cek sekali saat aplikasi dibuka.
+    var remote by remember { mutableStateOf<com.ruangakun.app.data.RemoteUpdate?>(null) }
+    var tutup by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        remote = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.ruangakun.app.data.fetchRemoteUpdate()
+        }
+    }
+    val r = remote
+    if (r != null && !tutup && (r.versionCode > 33 || r.pengumuman.isNotBlank())) {
+        AlertDialog(
+            onDismissRequest = { tutup = true },
+            title = { Text(if (r.versionCode > 33) "Update MusClone ${r.versionName}" else "Info") },
+            text = { Text(listOf(r.pesan, r.pengumuman).filter { it.isNotBlank() }.joinToString("\n")) },
+            confirmButton = {
+                if (r.versionCode > 33 && r.apkUrl.isNotBlank()) Button(onClick = {
+                    app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.apkUrl)))
+                    tutup = true
+                }) { Text(r.teksTombol) }
+            },
+            dismissButton = { TextButton(onClick = { tutup = true }) { Text("Nanti") } },
+        )
+    }
     ThemeBackdrop(app) {
         val current = app.accounts.firstOrNull { it.id == app.currentId }
         when {
