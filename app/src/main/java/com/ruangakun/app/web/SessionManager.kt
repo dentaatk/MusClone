@@ -46,6 +46,8 @@ class SessionManager(
     private val activity: ComponentActivity,
     private val onReplyDone: (accountId: String) -> Unit,
     private val onChooseFile: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean,
+    private val proxyOf: (String) -> com.ruangakun.app.data.ProxySettings =
+        { com.ruangakun.app.data.ProxySettings() },
 ) {
     val host = FrameLayout(activity)
 
@@ -59,10 +61,21 @@ class SessionManager(
 
     private var currentId: String? = null
 
+    /** Akun latar yang sedang generate (untuk peringatan pindah akun). */
+    fun busyBackgroundIds(exceptId: String?): List<String> =
+        busy.filter { it != exceptId && live.containsKey(it) }
+
     fun show(id: String) {
         val changed = currentId != id
         currentId = id
         val view = live[id] ?: create(id)
+        // Proxy berlaku per proses mengikuti akun aktif. Akun latar
+        // di-pause supaya tidak mengirim request lewat proxy akun aktif
+        // atau IP asli secara diam-diam; hanya akun tampil yang jalan.
+        live.forEach { (otherId, other) ->
+            if (other === view) runCatching { other.onResume() }
+            else runCatching { other.onPause() }
+        }
         live.values.forEach { it.visibility = if (it === view) View.VISIBLE else View.INVISIBLE }
         if (changed) {
             view.alpha = 0f
@@ -214,8 +227,17 @@ class SessionManager(
                 params: FileChooserParams,
             ) = onChooseFile(callback, params)
 
-            // Kamera/mikrofon halaman: beri hanya yang izin Android-nya sudah diberikan.
+            // Kamera/mikrofon: hanya origin muse.ai, dan hanya yang
+            // izin Android-nya sudah diberikan. Situs lain ditolak.
             override fun onPermissionRequest(request: PermissionRequest) {
+                val origin = request.origin
+                val host = origin?.host.orEmpty()
+                val trusted = origin?.scheme == "https" &&
+                    (host == "muse.ai" || host.endsWith(".muse.ai"))
+                if (!trusted) {
+                    request.deny()
+                    return
+                }
                 val granted = request.resources.filter { resource ->
                     val permission = when (resource) {
                         PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
@@ -241,7 +263,10 @@ class SessionManager(
                 url.startsWith("https://") || url.startsWith("http://") -> {
                     val cookies = WebViewCompat.getProfile(view).cookieManager
                     toast("Download dimulai")
-                    Downloads.enqueue(activity, cookies, url, userAgent, disposition, mime) { ok, info ->
+                    Downloads.enqueue(
+                        activity, cookies, url, userAgent, disposition, mime,
+                        proxy = proxyOf(id),
+                    ) { ok, info ->
                         activity.runOnUiThread {
                             toast(if (ok) "Selesai: $info" else "Download gagal")
                         }

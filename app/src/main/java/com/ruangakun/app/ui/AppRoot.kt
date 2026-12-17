@@ -214,13 +214,13 @@ fun AppRoot(app: MainActivity) = AppTheme(app.themeName, app.webTheme) {
         }
     }
     val r = remote
-    if (r != null && !tutup && (r.versionCode > 34 || r.pengumuman.isNotBlank())) {
+    if (r != null && !tutup && !app.locked && (r.versionCode > 35 || r.pengumuman.isNotBlank())) {
         AlertDialog(
             onDismissRequest = { tutup = true },
-            title = { Text(if (r.versionCode > 34) "Update MusClone ${r.versionName}" else "Info") },
+            title = { Text(if (r.versionCode > 35) "Update MusClone ${r.versionName}" else "Info") },
             text = { Text(listOf(r.pesan, r.pengumuman).filter { it.isNotBlank() }.joinToString("\n")) },
             confirmButton = {
-                if (r.versionCode > 34 && r.apkUrl.isNotBlank()) Button(onClick = {
+                if (r.versionCode > 35 && r.apkUrl.isNotBlank()) Button(onClick = {
                     app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(r.apkUrl)))
                     tutup = true
                 }) { Text(r.teksTombol) }
@@ -557,6 +557,31 @@ private fun SettingsScreen(app: MainActivity, onBack: () -> Unit) {
         LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { MonitorSection(app) }
+            item { SectionTitle("Keamanan") }
+            item {
+                TextBlock(Modifier.fillMaxWidth(), RoundedCornerShape(18.dp)) {
+                    Row(
+                        Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.Lock, null)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Kunci aplikasi", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (app.lockEnabled) "Nyala. Minta sidik jari/PIN saat dibuka lagi."
+                                else "Mati. Ketuk untuk menyalakan.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalTextBlock.current.secondary,
+                            )
+                        }
+                        Switch(
+                            checked = app.lockEnabled,
+                            onCheckedChange = { app.toggleLock() },
+                        )
+                    }
+                }
+            }
             item { SectionTitle("Tema") }
             items(ThemeOptions) { (key, label) ->
                 val selected = normalizeTheme(app.themeName) == key
@@ -1025,12 +1050,22 @@ private fun SessionScreen(app: MainActivity, account: Account) {
                 NavigationBarItem(false, { app.open(null) },
                     icon = { Icon(Icons.Filled.Person, null) }, label = { Text("Akun") },
                     colors = itemColors)
-                val proxyOn = app.proxyOf(account.id).enabled
+                val proxyWanted = app.proxyOf(account.id).enabled
+                val proxyOn = proxyWanted && app.proxyRouteOk
                 NavigationBarItem(proxyOn, { app.toggleProxy(account.id) },
                     icon = { ProxyGlobe(proxyOn, 24.dp) },
-                    label = { Text(if (proxyOn) "Proxy ON" else "Proxy",
-                        color = if (proxyOn) ProxyGreen else Color.Unspecified,
-                        fontWeight = if (proxyOn) FontWeight.Bold else FontWeight.Normal) },
+                    label = { Text(
+                        when {
+                            proxyOn -> "Proxy ON"
+                            proxyWanted -> "Proxy GAGAL"
+                            else -> "Proxy"
+                        },
+                        color = when {
+                            proxyOn -> ProxyGreen
+                            proxyWanted -> MaterialTheme.colorScheme.error
+                            else -> Color.Unspecified
+                        },
+                        fontWeight = if (proxyWanted) FontWeight.Bold else FontWeight.Normal) },
                     colors = itemColors)
                 NavigationBarItem(false, sessions::reload,
                     icon = { Icon(Icons.Filled.Refresh, null) }, label = { Text("Muat ulang") },

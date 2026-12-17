@@ -1,5 +1,9 @@
 package com.ruangakun.app.web
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.os.Build
+import android.os.Process
 import android.util.Base64
 import com.ruangakun.app.data.ProxySettings
 import java.io.InputStream
@@ -26,6 +30,11 @@ import java.util.concurrent.Executors
  * ke sini sama sekali (ProxyManager membersihkan override).
  */
 object LocalProxyRelay {
+    private var appContext: Context? = null
+
+    /** Simpan context untuk cek pemilik koneksi masuk. */
+    fun init(context: Context) { appContext = context.applicationContext }
+
     /** Proxy upstream akun aktif; null = tidak ada proxy yang dipakai. */
     @Volatile
     var upstream: ProxySettings? = null
@@ -62,10 +71,36 @@ object LocalProxyRelay {
         }
     }
 
+    /**
+     * Tolak klien dari aplikasi lain: relay ini hanya untuk WebView dan
+     * download MusClone sendiri. Pemilik koneksi dicek lewat
+     * getConnectionOwnerUid; UID dikenal dan bukan milik kita = tolak.
+     * UID tidak terbaca (-1) dibiarkan supaya WebView tidak ikut mati
+     * di HP yang tidak melaporkan pemilik koneksi loopback.
+     */
+    private fun isOwnProcess(client: Socket): Boolean {
+        if (Build.VERSION.SDK_INT < 29) return true
+        val cm = appContext?.getSystemService(ConnectivityManager::class.java) ?: return true
+        val uid = runCatching {
+            cm.getConnectionOwnerUid(
+                6, // IPPROTO_TCP
+                InetSocketAddress("127.0.0.1", client.localPort),
+                InetSocketAddress(client.inetAddress, client.port),
+            )
+        }.getOrDefault(-1)
+        return uid < 0 || uid == Process.myUid()
+    }
+
     private fun handle(client: Socket) {
         client.use { local ->
             local.tcpNoDelay = true
+            if (!isOwnProcess(local)) {
+                respond(local, "403 Forbidden")
+                return
+            }
+            local.soTimeout = CONNECT_TIMEOUT_MS
             val header = readHeader(local.getInputStream()) ?: return
+            local.soTimeout = 0
             val requestLine = header.lineSequence().firstOrNull().orEmpty()
             val parts = requestLine.split(' ')
             if (parts.size < 2) return

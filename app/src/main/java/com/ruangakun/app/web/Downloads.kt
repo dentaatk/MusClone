@@ -12,8 +12,11 @@ import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import com.ruangakun.app.data.ProxySettings
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 import java.net.URLDecoder
 
@@ -83,28 +86,47 @@ object Downloads {
         userAgent: String,
         disposition: String?,
         mime: String?,
+        proxy: ProxySettings = ProxySettings(),
         done: (Boolean, String) -> Unit,
     ) {
         val app = context.applicationContext
         Thread {
             var session: Session? = null
             val ok = runCatching {
+                // Proxy akun nyala: download WAJIB lewat relay lokal yang
+                // meneruskan ke upstream akun (auth diurus relay), supaya
+                // cookie login tidak jalan lewat IP asli. Relay/upstream
+                // tidak siap = download gagal, tidak pernah direct.
+                val javaProxy: Proxy? = if (proxy.enabled) {
+                    require(proxy.host.isNotBlank() && proxy.port in 1..65535) {
+                        "Proxy akun tidak valid"
+                    }
+                    LocalProxyRelay.upstream = proxy
+                    val relayPort = LocalProxyRelay.ensureStarted()
+                    require(relayPort > 0) { "Relay proxy gagal dibuka" }
+                    Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", relayPort))
+                } else {
+                    null
+                }
                 var current = url
                 var conn: HttpURLConnection? = null
                 var hops = 0
                 while (hops++ < 6) {
-                    conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                    val target = URL(current)
+                    conn = (if (javaProxy != null) target.openConnection(javaProxy)
+                            else target.openConnection()) as HttpURLConnection
+                    conn!!.apply {
                         instanceFollowRedirects = false
                         connectTimeout = 30_000
                         readTimeout = 60_000
                         setRequestProperty("User-Agent", userAgent)
                         cookies.getCookie(current)?.let { setRequestProperty("Cookie", it) }
                     }
-                    val code = conn.responseCode
+                    val code = conn!!.responseCode
                     if (code in 300..399) {
-                        val loc = conn.getHeaderField("Location") ?: break
+                        val loc = conn!!.getHeaderField("Location") ?: break
                         current = URL(URL(current), loc).toString()
-                        conn.disconnect()
+                        conn!!.disconnect()
                         continue
                     }
                     break

@@ -65,44 +65,79 @@ object ProxyManager {
     /** True kalau jalur efektif [settings] sama dengan yang sedang diterapkan. */
     fun isRouteApplied(settings: ProxySettings): Boolean = identity(settings) == identity(active)
 
-    fun apply(settings: ProxySettings, onApplied: () -> Unit = {}) {
-        active = settings
-        if (!isSupported()) {
-            onApplied()
+    /**
+     * Terapkan jalur akun aktif. Hasil dilaporkan jujur lewat [onResult]:
+     * false = proxy diminta tapi GAGAL dipasang. Dalam keadaan gagal,
+     * WebView TIDAK dibiarkan direct diam-diam: override diarahkan ke
+     * relay tanpa upstream (semua koneksi ditolak 502) dan pemanggil
+     * wajib menutup akun + memperingatkan pengguna.
+     */
+    fun apply(settings: ProxySettings, onResult: (Boolean) -> Unit = {}) {
+        val effective = route(settings)
+        val wantsProxy = settings.enabled
+        fun done(ok: Boolean) = mainHandler.post { onResult(ok) }
+        if (wantsProxy && effective.isEmpty()) {
+            // Proxy nyala tapi host/port tidak valid: gagal, jangan direct.
+            active = settings.copy(enabled = false)
+            LocalProxyRelay.upstream = null
+            blockDirect()
+            done(false)
             return
         }
-        // Listener setProxyOverride jalan di executor, jadi pindahkan
-        // ke main thread karena onApplied menyentuh WebView.
-        val onMain = Runnable { mainHandler.post { onApplied() } }
-        // Defensif: kegagalan proxy tidak boleh menjatuhkan aplikasi.
-        // Rule tidak valid / WebView bermasalah -> jalur langsung saja.
+        if (!isSupported()) {
+            // WebView tidak bisa dipaksa proxy: proxy nyala = gagal.
+            active = if (wantsProxy) settings.copy(enabled = false) else settings
+            LocalProxyRelay.upstream = null
+            done(!wantsProxy)
+            return
+        }
+        val onMain = Runnable { done(true) }
         runCatching {
             val controller = ProxyController.getInstance()
-            val effective = route(settings)
-            // Upstream relay selalu mengikuti akun aktif, termasuk saat
-            // proxy dimatikan (null) supaya koneksi baru tidak bocor ke
-            // proxy akun sebelumnya.
             LocalProxyRelay.upstream = if (effective.isNotEmpty()) settings else null
             val relayPort = if (effective.isNotEmpty()) LocalProxyRelay.ensureStarted() else 0
-            if (effective.isNotEmpty() && relayPort > 0) {
-                val config = ProxyConfig.Builder()
-                    .addProxyRule(proxyRule(relayPort))
-                    .build()
-                controller.setProxyOverride(config, executor, onMain)
-            } else {
-                // Proxy mati, atau relay gagal dibuka: jalur langsung.
-                if (effective.isNotEmpty()) {
-                    LocalProxyRelay.upstream = null
-                    active = settings.copy(enabled = false)
+            when {
+                effective.isNotEmpty() && relayPort > 0 -> {
+                    active = settings
+                    val config = ProxyConfig.Builder()
+                        .addProxyRule(proxyRule(relayPort))
+                        .build()
+                    controller.setProxyOverride(config, executor, onMain)
                 }
-                controller.clearProxyOverride(executor, onMain)
+                effective.isNotEmpty() -> {
+                    // Relay gagal dibuka: gagal tertutup, bukan direct.
+                    active = settings.copy(enabled = false)
+                    LocalProxyRelay.upstream = null
+                    blockDirect()
+                    done(false)
+                }
+                else -> {
+                    active = settings
+                    controller.clearProxyOverride(executor, onMain)
+                }
             }
         }.onFailure {
-            LocalProxyRelay.upstream = null
             active = settings.copy(enabled = false)
-            runCatching {
-                ProxyController.getInstance().clearProxyOverride(executor, onMain)
-            }.onFailure { mainHandler.post { onApplied() } }
+            LocalProxyRelay.upstream = null
+            if (wantsProxy) blockDirect()
+            done(!wantsProxy)
+        }
+    }
+
+    /**
+     * Kunci jalur: arahkan WebView ke relay tanpa upstream sehingga
+     * koneksi ditolak (502), bukan bocor direct pakai IP asli.
+     * Kalau relay pun tidak bisa dibuka, override lama dibiarkan;
+     * pemanggil menutup akun sebagai pengaman terakhir.
+     */
+    private fun blockDirect() {
+        if (!isSupported()) return
+        val port = LocalProxyRelay.ensureStarted()
+        if (port <= 0) return
+        LocalProxyRelay.upstream = null
+        runCatching {
+            val config = ProxyConfig.Builder().addProxyRule(proxyRule(port)).build()
+            ProxyController.getInstance().setProxyOverride(config, executor, Runnable {})
         }
     }
 }

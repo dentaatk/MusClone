@@ -88,6 +88,9 @@ class MainActivity : FragmentActivity() {
         private set
     var webTheme by mutableStateOf("asli")
         private set
+    /** True hanya kalau jalur proxy akun aktif benar-benar terpasang. */
+    var proxyRouteOk by mutableStateOf(true)
+        private set
 
     private var resumed = false
     private var stoppedAt = 0L
@@ -118,6 +121,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        com.ruangakun.app.web.LocalProxyRelay.init(this)
         store = AccountStore(this)
         accounts = store.load()
         proxies = store.loadProxies()
@@ -131,7 +135,7 @@ class MainActivity : FragmentActivity() {
         Notifications.createChannel(this)
 
         if (SessionManager.isSupported()) {
-            sessions = SessionManager(this, ::onReplyDone, ::chooseFile).also { manager -> manager.webTheme = themeName
+            sessions = SessionManager(this, ::onReplyDone, ::chooseFile, ::proxyOf).also { manager -> manager.webTheme = themeName
                 store.pendingDeletion = store.pendingDeletion.filterNot(manager::deleteProfile).toSet()
             }
         }
@@ -198,6 +202,10 @@ class MainActivity : FragmentActivity() {
     // --- Akun ---
 
     fun open(id: String?) {
+        val busyBg = sessions?.busyBackgroundIds(id).orEmpty()
+        if (busyBg.isNotEmpty()) {
+            toast("Akun latar yang sedang generate dijeda supaya tidak bocor lewat jalur akun ini. Buka lagi akun itu untuk melanjutkan.")
+        }
         currentId = id?.takeIf { wanted -> accounts.any { it.id == wanted } }
         if (currentId != null) lastOpenedId = currentId
         applyAccountProxy(reloadIfChanged = true)
@@ -244,14 +252,19 @@ class MainActivity : FragmentActivity() {
     fun setAccountProxy(id: String, settings: ProxySettings) {
         proxies = proxies + (id to settings)
         store.saveProxies(proxies)
-        if (currentId == id) applyAccountProxy(reloadIfChanged = true)
-        toast(
-            when {
-                settings.host.isBlank() -> "Proxy dilepas dari akun"
-                settings.enabled -> "Proxy nyala: ${settings.host}:${settings.port}"
-                else -> "Proxy mati"
-            },
-        )
+        if (currentId == id) {
+            // Toast nyala/gagal diberikan applyAccountProxy setelah jalur
+            // benar-benar terpasang, bukan dari pengaturan saja.
+            applyAccountProxy(reloadIfChanged = true, announce = true)
+        } else {
+            toast(
+                when {
+                    settings.host.isBlank() -> "Proxy dilepas dari akun"
+                    settings.enabled -> "Proxy disimpan, nyala saat akun dibuka"
+                    else -> "Proxy mati"
+                },
+            )
+        }
     }
 
     /**
@@ -305,13 +318,26 @@ class MainActivity : FragmentActivity() {
 
     fun proxyOf(id: String): ProxySettings = proxies[id] ?: ProxySettings()
 
-    private fun applyAccountProxy(reloadIfChanged: Boolean) {
+    private fun applyAccountProxy(reloadIfChanged: Boolean, announce: Boolean = false) {
         val settings = currentId?.let { proxyOf(it) } ?: ProxySettings()
         val changed = !ProxyManager.isRouteApplied(settings)
-        if (settings.enabled && !ProxyManager.isSupported()) {
-            toast("WebView di HP ini belum mendukung proxy. Akun dibuka tanpa proxy.")
-        }
-        ProxyManager.apply(settings) {
+        ProxyManager.apply(settings) { ok ->
+            proxyRouteOk = ok
+            if (!ok) {
+                // Gagal tertutup: tutup akun, jangan direct diam-diam.
+                toast("Proxy gagal dipasang. Akun ditutup supaya IP asli tidak bocor. Periksa proxy lalu coba lagi.")
+                currentId = null
+                return@apply
+            }
+            if (announce) {
+                toast(
+                    when {
+                        settings.host.isBlank() -> "Proxy dilepas dari akun"
+                        settings.enabled -> "Proxy nyala: ${settings.host}:${settings.port}"
+                        else -> "Proxy mati"
+                    },
+                )
+            }
             if (reloadIfChanged && changed && currentId != null) sessions?.reload()
         }
     }
@@ -333,8 +359,8 @@ class MainActivity : FragmentActivity() {
         }
         proxies = proxies + (id to next)
         store.saveProxies(proxies)
-        if (currentId == id) applyAccountProxy(reloadIfChanged = true)
-        toast(if (next.enabled) "Proxy nyala: ${next.host}:${next.port}" else "Proxy mati")
+        if (currentId == id) applyAccountProxy(reloadIfChanged = true, announce = true)
+        else toast(if (next.enabled) "Proxy disimpan, nyala saat akun dibuka" else "Proxy mati")
     }
 
     fun setTheme(name: String) { themeName = name; store.themeName = name; sessions?.webTheme = name }
